@@ -1,0 +1,372 @@
+import { getJellyfinConfig } from "./config";
+import type { JellyfinConfig, JellyfinItem, JellyfinItemsResponse, LibrarySortOption } from "./types";
+
+const BASE_FIELDS = [
+  "Overview",
+  "PrimaryImageAspectRatio",
+  "MediaSources",
+  "ParentId",
+  "ProductionYear",
+  "CommunityRating",
+  "OfficialRating",
+  "Genres",
+  "ChildCount",
+  "RecursiveItemCount",
+  "DateCreated",
+  "PremiereDate",
+].join(",");
+
+function authHeaders(config: JellyfinConfig): Record<string, string> {
+  return {
+    Authorization: `MediaBrowser Token="${config.apiKey}", Client="Raycast", Device="macOS", DeviceId="raycast-jellyfin-control", Version="1.0.0"`,
+    Accept: "application/json",
+  };
+}
+
+async function jellyfinFetch<T>(
+  path: string,
+  options: { method?: "GET" | "POST" | "DELETE"; params?: Record<string, string | number | boolean | undefined> } = {},
+  configOverride?: JellyfinConfig
+): Promise<T> {
+  const config = configOverride ?? getJellyfinConfig();
+  const url = new URL(`${config.baseUrl}${path}`);
+
+  if (options.params) {
+    for (const [key, value] of Object.entries(options.params)) {
+      if (value !== undefined && value !== "") {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
+
+  const response = await fetch(url.toString(), {
+    method: options.method ?? "GET",
+    headers: authHeaders(config),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    throw new Error(`Jellyfin API error (${response.status}): ${errorText || response.statusText}`);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+export function getStreamUrl(itemId: string, mediaSourceId?: string, configOverride?: JellyfinConfig): string {
+  const config = configOverride ?? getJellyfinConfig();
+  const url = new URL(`${config.baseUrl}/Videos/${encodeURIComponent(itemId)}/stream`);
+  url.searchParams.set("static", "true");
+  if (mediaSourceId) {
+    url.searchParams.set("MediaSourceId", mediaSourceId);
+  }
+  url.searchParams.set("api_key", config.apiKey);
+  return url.toString();
+}
+
+export function getIinaUrl(itemId: string, mediaSourceId?: string, configOverride?: JellyfinConfig): string {
+  const streamUrl = getStreamUrl(itemId, mediaSourceId, configOverride);
+  return `iina://weblink?url=${encodeURIComponent(streamUrl)}`;
+}
+
+export function getWebUrl(itemId: string, configOverride?: JellyfinConfig): string {
+  const config = configOverride ?? getJellyfinConfig();
+  return `${config.baseUrl}/web/#/details?id=${encodeURIComponent(itemId)}`;
+}
+
+function buildImageUrl(
+  config: JellyfinConfig,
+  itemId: string,
+  imageType: "Primary" | "Thumb" | "Backdrop",
+  tag?: string,
+  fillWidth = 480
+): string {
+  const url = new URL(`${config.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${imageType}`);
+  url.searchParams.set("fillWidth", String(fillWidth));
+  url.searchParams.set("quality", "90");
+  if (tag) {
+    url.searchParams.set("tag", tag);
+  }
+  return url.toString();
+}
+
+export function getPosterImageUrl(
+  item: JellyfinItem,
+  fillWidth = 400,
+  configOverride?: JellyfinConfig
+): string | undefined {
+  const config = configOverride ?? getJellyfinConfig();
+
+  if (item.Type === "Episode") {
+    if (item.SeriesId && item.SeriesPrimaryImageTag) {
+      return buildImageUrl(config, item.SeriesId, "Primary", item.SeriesPrimaryImageTag, fillWidth);
+    }
+    if (item.ImageTags?.Primary) {
+      return buildImageUrl(config, item.Id, "Primary", item.ImageTags.Primary, fillWidth);
+    }
+    return undefined;
+  }
+
+  if (item.ImageTags?.Primary) {
+    return buildImageUrl(config, item.Id, "Primary", item.ImageTags.Primary, fillWidth);
+  }
+  if (item.ImageTags?.Thumb) {
+    return buildImageUrl(config, item.Id, "Thumb", item.ImageTags.Thumb, fillWidth);
+  }
+  if (item.BackdropImageTags?.[0]) {
+    return buildImageUrl(config, item.Id, "Backdrop", item.BackdropImageTags[0], fillWidth);
+  }
+  return undefined;
+}
+
+export function getLandscapeImageUrl(
+  item: JellyfinItem,
+  fillWidth = 640,
+  configOverride?: JellyfinConfig
+): string | undefined {
+  const config = configOverride ?? getJellyfinConfig();
+
+  if (item.Type === "Episode") {
+    // Episode Primary images are 16:9 stills
+    if (item.ImageTags?.Primary) {
+      return buildImageUrl(config, item.Id, "Primary", item.ImageTags.Primary, fillWidth);
+    }
+    if (item.ParentThumbItemId && item.ParentThumbImageTag) {
+      return buildImageUrl(config, item.ParentThumbItemId, "Thumb", item.ParentThumbImageTag, fillWidth);
+    }
+    if (item.ParentBackdropItemId && item.ParentBackdropImageTags?.[0]) {
+      return buildImageUrl(config, item.ParentBackdropItemId, "Backdrop", item.ParentBackdropImageTags[0], fillWidth);
+    }
+    if (item.SeriesId && item.SeriesPrimaryImageTag) {
+      return buildImageUrl(config, item.SeriesId, "Primary", item.SeriesPrimaryImageTag, fillWidth);
+    }
+    return undefined;
+  }
+
+  // For Movies / Series / Libraries in a 16:9 card, prefer Thumb -> Backdrop -> Primary
+  if (item.ImageTags?.Thumb) {
+    return buildImageUrl(config, item.Id, "Thumb", item.ImageTags.Thumb, fillWidth);
+  }
+  if (item.BackdropImageTags?.[0]) {
+    return buildImageUrl(config, item.Id, "Backdrop", item.BackdropImageTags[0], fillWidth);
+  }
+  if (item.ImageTags?.Primary) {
+    return buildImageUrl(config, item.Id, "Primary", item.ImageTags.Primary, fillWidth);
+  }
+  return undefined;
+}
+
+export async function getLibraries(configOverride?: JellyfinConfig): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Views`,
+    {},
+    config
+  );
+  return data.Items || [];
+}
+
+export async function getContinueWatchingAndNextUp(
+  limit = 24,
+  configOverride?: JellyfinConfig
+): Promise<{ continueWatching: JellyfinItem[]; nextUp: JellyfinItem[] }> {
+  const config = configOverride ?? getJellyfinConfig();
+
+  const [resumeRes, nextUpRes] = await Promise.all([
+    jellyfinFetch<JellyfinItemsResponse>(
+      `/Users/${encodeURIComponent(config.userId)}/Items/Resume`,
+      {
+        params: {
+          Limit: limit,
+          Recursive: true,
+          MediaTypes: "Video",
+          Fields: BASE_FIELDS,
+        },
+      },
+      config
+    ),
+    jellyfinFetch<JellyfinItemsResponse>(
+      `/Shows/NextUp`,
+      {
+        params: {
+          UserId: config.userId,
+          Limit: limit,
+          EnableResumable: false,
+          Fields: BASE_FIELDS,
+        },
+      },
+      config
+    ),
+  ]);
+
+  const continueWatching = resumeRes.Items || [];
+  const resumeIds = new Set(continueWatching.map((item) => item.Id));
+  const nextUp = (nextUpRes.Items || []).filter((item) => !resumeIds.has(item.Id));
+
+  return { continueWatching, nextUp };
+}
+
+function getSortParams(sort: LibrarySortOption): { SortBy: string; SortOrder: "Ascending" | "Descending" } {
+  switch (sort) {
+    case "recently-added":
+      return { SortBy: "DateCreated,SortName", SortOrder: "Descending" };
+    case "release-date":
+      return { SortBy: "PremiereDate,ProductionYear,SortName", SortOrder: "Descending" };
+    case "rating":
+      return { SortBy: "CommunityRating,SortName", SortOrder: "Descending" };
+    case "title":
+    default:
+      return { SortBy: "SortName", SortOrder: "Ascending" };
+  }
+}
+
+export async function getLibraryItems(
+  parentId: string,
+  options: { sort?: LibrarySortOption; limit?: number; includeItemTypes?: string } = {},
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const { SortBy, SortOrder } = getSortParams(options.sort ?? "recently-added");
+
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Items`,
+    {
+      params: {
+        ParentId: parentId,
+        SortBy,
+        SortOrder,
+        Limit: options.limit ?? 150,
+        IncludeItemTypes: options.includeItemTypes,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+
+  return data.Items || [];
+}
+
+export async function getCollections(limit = 150, configOverride?: JellyfinConfig): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Items`,
+    {
+      params: {
+        IncludeItemTypes: "BoxSet",
+        Recursive: true,
+        SortBy: "SortName",
+        SortOrder: "Ascending",
+        Limit: limit,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function getCollectionItems(
+  collectionId: string,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Items`,
+    {
+      params: {
+        ParentId: collectionId,
+        SortBy: "PremiereDate,ProductionYear,SortName",
+        SortOrder: "Ascending",
+        Limit: 200,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function searchItems(
+  searchTerm: string,
+  limit = 50,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItem[]> {
+  const trimmed = searchTerm.trim();
+  if (!trimmed) return [];
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Items`,
+    {
+      params: {
+        SearchTerm: trimmed,
+        Recursive: true,
+        IncludeItemTypes: "Movie,Series,Episode,BoxSet",
+        Limit: limit,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function getSeasons(seriesId: string, configOverride?: JellyfinConfig): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Shows/${encodeURIComponent(seriesId)}/Seasons`,
+    {
+      params: {
+        UserId: config.userId,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function getEpisodes(
+  seriesId: string,
+  seasonId?: string,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Shows/${encodeURIComponent(seriesId)}/Episodes`,
+    {
+      params: {
+        UserId: config.userId,
+        SeasonId: seasonId && seasonId !== "all" ? seasonId : undefined,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function getItemById(itemId: string, configOverride?: JellyfinConfig): Promise<JellyfinItem> {
+  const config = configOverride ?? getJellyfinConfig();
+  return jellyfinFetch<JellyfinItem>(
+    `/Users/${encodeURIComponent(config.userId)}/Items/${encodeURIComponent(itemId)}`,
+    {},
+    config
+  );
+}
+
+export async function setPlayedState(itemId: string, played: boolean, configOverride?: JellyfinConfig): Promise<void> {
+  const config = configOverride ?? getJellyfinConfig();
+  await jellyfinFetch<void>(
+    `/Users/${encodeURIComponent(config.userId)}/PlayedItems/${encodeURIComponent(itemId)}`,
+    { method: played ? "POST" : "DELETE" },
+    config
+  );
+}

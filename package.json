@@ -1,0 +1,101 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "jellyfin-control",
+  "description": "Browse Jellyfin libraries, Continue Watching, Next Up, collections, and TV seasons, and launch streams directly in IINA or your browser.",
+  "categories": [
+    "Media"
+  ],
+  "license": "MIT",
+  "author": "rchrd",
+  "scripts": {
+    "build": "ray build -e dist",
+    "dev": "ray develop",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt --write",
+    "fmt:check": "oxfmt --check",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun run lint && bun run fmt:check",
+    "smoke": "node --env-file=.env scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@raycast/api": "^2.16.2",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^5.7.3"
+  },
+  "icon": "extension-icon.png",
+  "commands": [
+    {
+      "name": "continue-watching",
+      "title": "Continue Watching",
+      "subtitle": "Jellyfin",
+      "description": "Resume in-progress movies and episodes or jump into Next Up",
+      "mode": "view"
+    },
+    {
+      "name": "browse-jellyfin",
+      "title": "Browse Jellyfin",
+      "subtitle": "Jellyfin",
+      "description": "Browse Jellyfin libraries, movies, TV shows, seasons, collections, and search",
+      "mode": "view"
+    }
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "preferences": [
+    {
+      "name": "baseUrl",
+      "title": "Jellyfin Server URL",
+      "description": "Base URL of your Jellyfin server (e.g. https://jellyfin.example.com:8443)",
+      "type": "textfield",
+      "placeholder": "https://jellyfin.example.com:8443",
+      "required": true
+    },
+    {
+      "name": "userId",
+      "title": "Jellyfin User ID",
+      "description": "Your Jellyfin User ID (32-character hex ID from Dashboard → Users)",
+      "type": "textfield",
+      "placeholder": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "required": true
+    },
+    {
+      "name": "apiKey",
+      "title": "Jellyfin API Key",
+      "description": "API key generated in Jellyfin Dashboard → API Keys",
+      "type": "password",
+      "placeholder": "Enter Jellyfin API key",
+      "required": true
+    },
+    {
+      "name": "defaultAction",
+      "title": "Default Play Action",
+      "description": "Primary action when pressing Enter on a movie or episode",
+      "type": "dropdown",
+      "required": false,
+      "default": "iina",
+      "data": [
+        {
+          "title": "Open in IINA",
+          "value": "iina"
+        },
+        {
+          "title": "Open in Jellyfin (Browser)",
+          "value": "browser"
+        },
+        {
+          "title": "Copy Stream URL",
+          "value": "copy"
+        }
+      ]
+    }
+  ],
+  "title": "Jellyfin Control"
+}
