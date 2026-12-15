@@ -9,7 +9,7 @@ interface PlayActionsProps {
   item: JellyfinItem;
   onMutate?: () => void;
   extraNavigationActions?: ReactNode;
-  extraUtilityActions?: ReactNode;
+  extraActionSections?: ReactNode;
 }
 
 async function openInIina(item: JellyfinItem, mediaSourceId?: string) {
@@ -30,7 +30,7 @@ async function openInIina(item: JellyfinItem, mediaSourceId?: string) {
   }
 }
 
-export function PlayActions({ item, onMutate, extraNavigationActions, extraUtilityActions }: PlayActionsProps) {
+export function PlayActions({ item, onMutate, extraNavigationActions, extraActionSections }: PlayActionsProps) {
   const config = getJellyfinConfig();
   const isPlayed = Boolean(item.UserData?.Played);
   const streamUrl = getStreamUrl(item.Id);
@@ -126,8 +126,9 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraUtili
             onAction={onMutate}
           />
         ) : null}
-        {extraUtilityActions}
       </ActionPanel.Section>
+
+      {extraActionSections}
     </ActionPanel>
   );
 }

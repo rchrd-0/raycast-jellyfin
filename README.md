@@ -14,7 +14,8 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 - **Copy Stream URL** (`⌘⇧C`)
 - **Mark as Watched / Unwatched** (`⌘⇧W`)
 - **View Full Details** (`⌘D`) / **Go to Series** (`⌘⇧G`) / **Browse Seasons Grid** (`⌘G`)
-- **Sort Library** (`⌘⌥S`: Recently Added, Title A–Z, Release Date, Rating)
+- **Filter Library** (`⌘F` Advanced Filters form, `⌘⇧U` Watch Status: Unplayed/Played/Favorites/In Progress, Genre & Decade submenus, `⌘⇧X` Clear Filters)
+- **Sort Library** (`⌘⌥S`: Recently Added, Title A–Z, Release Date, Rating, **Random**; `⌘⇧R` Shuffle Random)
 
 ## Setup
 

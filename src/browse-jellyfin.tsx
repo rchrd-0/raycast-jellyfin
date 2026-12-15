@@ -1,27 +1,29 @@
 import { Action, ActionPanel, Grid, Icon, Keyboard, openExtensionPreferences } from "@raycast/api";
 import { useCachedPromise, useCachedState } from "@raycast/utils";
 import { useState } from "react";
-import { LibraryView, SortSubmenu } from "./components/LibraryView";
+import { LibraryFilterSection } from "./components/LibraryFilterActions";
+import { LibraryView } from "./components/LibraryView";
 import { MediaGridItem } from "./components/MediaGridItem";
+import {
+  DEFAULT_LIBRARY_FILTERS,
+  SORT_LABELS,
+  formatActiveFiltersSummary,
+  hasActiveFilters,
+  serializeLibraryFilters,
+} from "./lib/filters";
 import {
   getCollections,
   getLandscapeImageUrl,
   getLibraries,
+  getLibraryFilterOptions,
   getLibraryItems,
   getWebUrl,
   searchItems,
 } from "./lib/jellyfin";
-import type { JellyfinItem, LibrarySortOption } from "./lib/types";
+import type { JellyfinItem, LibraryFilters, LibrarySortOption } from "./lib/types";
 
 const VIEW_ALL_LIBRARIES = "__all_libraries__";
 const VIEW_COLLECTIONS = "__collections__";
-
-const SORT_LABELS: Record<LibrarySortOption, string> = {
-  "recently-added": "Recently Added",
-  title: "Title (A–Z)",
-  "release-date": "Release Date",
-  rating: "Rating",
-};
 
 function groupSearchResults(items: JellyfinItem[]) {
   const movies: JellyfinItem[] = [];
@@ -43,6 +45,10 @@ export default function BrowseJellyfinCommand() {
   const [selectedView, setSelectedView] = useCachedState<string>("browse-selected-view", VIEW_ALL_LIBRARIES);
   const [searchText, setSearchText] = useState<string>("");
   const [sort, setSort] = useCachedState<LibrarySortOption>("browse-sort", "recently-added");
+  const [filtersByLibrary, setFiltersByLibrary] = useCachedState<Record<string, LibraryFilters>>(
+    "browse-filters-by-library",
+    {}
+  );
 
   const trimmedSearch = searchText.trim();
   const isSearching = trimmedSearch.length > 0;
@@ -56,7 +62,29 @@ export default function BrowseJellyfinCommand() {
 
   const isCollectionsView = selectedView === VIEW_COLLECTIONS;
   const isAllLibrariesView = selectedView === VIEW_ALL_LIBRARIES;
+  const isLibraryView = !isAllLibrariesView && !isCollectionsView;
   const selectedLibrary = libraries.find((lib) => lib.Id === selectedView);
+
+  const currentFilters: LibraryFilters = isLibraryView
+    ? (filtersByLibrary[selectedView] ?? DEFAULT_LIBRARY_FILTERS)
+    : DEFAULT_LIBRARY_FILTERS;
+
+  const setCurrentFilters = (next: LibraryFilters) => {
+    if (!isLibraryView) return;
+    setFiltersByLibrary({
+      ...filtersByLibrary,
+      [selectedView]: next,
+    });
+  };
+
+  const { data: filterOptions } = useCachedPromise(getLibraryFilterOptions, [selectedView], {
+    execute: isLibraryView && !isSearching,
+    keepPreviousData: true,
+  });
+
+  const availableGenres = filterOptions?.Genres ?? [];
+  const availableYears = filterOptions?.Years;
+  const filtersKey = serializeLibraryFilters(currentFilters);
 
   const {
     data: libraryItems = [],
@@ -64,13 +92,18 @@ export default function BrowseJellyfinCommand() {
     error: itemsError,
     revalidate: revalidateItems,
   } = useCachedPromise(
-    async (viewId: string, sortOption: LibrarySortOption) => {
+    async (viewId: string, sortOption: LibrarySortOption, _filtersKey: string) => {
       if (viewId === VIEW_COLLECTIONS) {
         return getCollections(150);
       }
-      return getLibraryItems(viewId, { sort: sortOption, limit: 150 });
+      return getLibraryItems(viewId, {
+        sort: sortOption,
+        limit: 150,
+        filters: currentFilters,
+        availableYears,
+      });
     },
-    [selectedView, sort],
+    [selectedView, sort, filtersKey],
     {
       execute: !isSearching && !isAllLibrariesView,
       keepPreviousData: true,
@@ -98,6 +131,7 @@ export default function BrowseJellyfinCommand() {
 
   const nonCollectionLibraries = libraries.filter((lib) => lib.CollectionType !== "boxsets");
   const grouped = isSearching ? groupSearchResults(searchResults) : null;
+  const activeSummary = isLibraryView ? formatActiveFiltersSummary(currentFilters) : [];
 
   const navigationTitle = isSearching
     ? `Search: ${trimmedSearch}`
@@ -105,7 +139,20 @@ export default function BrowseJellyfinCommand() {
       ? "Jellyfin Libraries"
       : isCollectionsView
         ? "Jellyfin Collections"
-        : `${selectedLibrary?.Name ?? "Library"} · ${SORT_LABELS[sort]}`;
+        : [selectedLibrary?.Name ?? "Library", ...activeSummary, SORT_LABELS[sort]].join(" · ");
+
+  const filterSection = isLibraryView ? (
+    <LibraryFilterSection
+      libraryName={selectedLibrary?.Name ?? "Library"}
+      isTvLibrary={selectedLibrary?.CollectionType === "tvshows"}
+      availableGenres={availableGenres}
+      filters={currentFilters}
+      sort={sort}
+      onChangeFilters={setCurrentFilters}
+      onChangeSort={setSort}
+      onShuffle={revalidateItems}
+    />
+  ) : undefined;
 
   return (
     <Grid
@@ -212,7 +259,6 @@ export default function BrowseJellyfinCommand() {
               <Grid.Item
                 key={lib.Id}
                 title={lib.Name}
-                subtitle={lib.CollectionType ? lib.CollectionType : "Library"}
                 content={cover ? { source: cover } : { source: isBoxSets ? Icon.Folder : Icon.FilmStrip }}
                 actions={
                   <ActionPanel>
@@ -252,23 +298,49 @@ export default function BrowseJellyfinCommand() {
       {/* Specific Library or Collections Grid */}
       {!error && !isSearching && !isAllLibrariesView ? (
         <>
-          {libraryItems.map((item) => (
-            <MediaGridItem
-              key={item.Id}
-              item={item}
-              variant="poster"
-              onMutate={revalidateItems}
-              extraUtilityActions={!isCollectionsView ? <SortSubmenu sort={sort} onChangeSort={setSort} /> : undefined}
-            />
-          ))}
+          {libraryItems.length > 0 ? (
+            <Grid.Section
+              title={
+                isCollectionsView
+                  ? "Collections"
+                  : activeSummary.length > 0
+                    ? activeSummary.join(" · ")
+                    : (selectedLibrary?.Name ?? "Library")
+              }
+              subtitle={isCollectionsView ? `${libraryItems.length}` : `${libraryItems.length} · ${SORT_LABELS[sort]}`}
+            >
+              {libraryItems.map((item) => (
+                <MediaGridItem
+                  key={item.Id}
+                  item={item}
+                  variant="poster"
+                  onMutate={revalidateItems}
+                  extraActionSections={filterSection}
+                />
+              ))}
+            </Grid.Section>
+          ) : null}
+
           {!isLoading && libraryItems.length === 0 ? (
             <Grid.EmptyView
-              icon={Icon.FilmStrip}
-              title="Nothing Here Yet"
-              description="No items found in this view."
+              icon={isLibraryView && hasActiveFilters(currentFilters) ? Icon.Filter : Icon.FilmStrip}
+              title={isLibraryView && hasActiveFilters(currentFilters) ? "No Matching Items" : "Nothing Here Yet"}
+              description={
+                isLibraryView && hasActiveFilters(currentFilters)
+                  ? `No items matched: ${activeSummary.join(" · ")}`
+                  : "No items found in this view."
+              }
               actions={
                 <ActionPanel>
-                  <Action title="Refresh" icon={Icon.ArrowClockwise} onAction={revalidateItems} />
+                  {filterSection}
+                  <ActionPanel.Section title="Actions">
+                    <Action
+                      title="Refresh"
+                      icon={Icon.ArrowClockwise}
+                      shortcut={Keyboard.Shortcut.Common.Refresh}
+                      onAction={revalidateItems}
+                    />
+                  </ActionPanel.Section>
                 </ActionPanel>
               }
             />

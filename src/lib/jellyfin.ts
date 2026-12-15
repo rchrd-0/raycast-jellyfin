@@ -1,5 +1,13 @@
 import { getJellyfinConfig } from "./config";
-import type { JellyfinConfig, JellyfinItem, JellyfinItemsResponse, LibrarySortOption } from "./types";
+import { decadeToYears, watchStatusToJellyfinFilter } from "./filters";
+import type {
+  JellyfinConfig,
+  JellyfinItem,
+  JellyfinItemsResponse,
+  JellyfinLibraryFiltersResponse,
+  LibraryFilters,
+  LibrarySortOption,
+} from "./types";
 
 const BASE_FIELDS = [
   "Overview",
@@ -222,19 +230,48 @@ function getSortParams(sort: LibrarySortOption): { SortBy: string; SortOrder: "A
       return { SortBy: "PremiereDate,ProductionYear,SortName", SortOrder: "Descending" };
     case "rating":
       return { SortBy: "CommunityRating,SortName", SortOrder: "Descending" };
+    case "random":
+      return { SortBy: "Random", SortOrder: "Ascending" };
     case "title":
     default:
       return { SortBy: "SortName", SortOrder: "Ascending" };
   }
 }
 
+export async function getLibraryFilterOptions(
+  parentId: string,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinLibraryFiltersResponse> {
+  const config = configOverride ?? getJellyfinConfig();
+  return jellyfinFetch<JellyfinLibraryFiltersResponse>(
+    `/Items/Filters`,
+    {
+      params: {
+        UserId: config.userId,
+        ParentId: parentId,
+        Recursive: true,
+      },
+    },
+    config
+  );
+}
+
 export async function getLibraryItems(
   parentId: string,
-  options: { sort?: LibrarySortOption; limit?: number; includeItemTypes?: string } = {},
+  options: {
+    sort?: LibrarySortOption;
+    limit?: number;
+    includeItemTypes?: string;
+    filters?: LibraryFilters;
+    availableYears?: number[];
+  } = {},
   configOverride?: JellyfinConfig
 ): Promise<JellyfinItem[]> {
   const config = configOverride ?? getJellyfinConfig();
   const { SortBy, SortOrder } = getSortParams(options.sort ?? "recently-added");
+  const filters = options.filters;
+  const jellyfinFilter = filters ? watchStatusToJellyfinFilter(filters.status) : undefined;
+  const years = filters?.decade ? decadeToYears(filters.decade, options.availableYears) : undefined;
 
   const data = await jellyfinFetch<JellyfinItemsResponse>(
     `/Users/${encodeURIComponent(config.userId)}/Items`,
@@ -245,6 +282,12 @@ export async function getLibraryItems(
         SortOrder,
         Limit: options.limit ?? 150,
         IncludeItemTypes: options.includeItemTypes,
+        Filters: jellyfinFilter,
+        Genres: filters && filters.genres.length > 0 ? filters.genres.join("|") : undefined,
+        Years: years && years.length > 0 ? years.join(",") : undefined,
+        SeriesStatus: filters?.seriesStatus || undefined,
+        Is4K: filters?.is4K ? true : undefined,
+        HasSubtitles: filters?.hasSubtitles ? true : undefined,
         Fields: BASE_FIELDS,
       },
     },

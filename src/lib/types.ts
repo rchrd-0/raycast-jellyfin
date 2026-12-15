@@ -85,4 +85,26 @@ export interface JellyfinItemsResponse {
   StartIndex?: number;
 }
 
-export type LibrarySortOption = "recently-added" | "title" | "release-date" | "rating";
+export type LibrarySortOption = "recently-added" | "title" | "release-date" | "rating" | "random";
+
+export type WatchStatusFilter = "all" | "unplayed" | "played" | "favorite" | "resumable";
+
+export type DecadeFilter = "" | "2020s" | "2010s" | "2000s" | "1990s" | "1980s" | "pre-1980";
+
+export type SeriesStatusFilter = "" | "Continuing" | "Ended";
+
+export interface LibraryFilters {
+  status: WatchStatusFilter;
+  genres: string[];
+  decade: DecadeFilter;
+  seriesStatus: SeriesStatusFilter;
+  is4K: boolean;
+  hasSubtitles: boolean;
+}
+
+export interface JellyfinLibraryFiltersResponse {
+  Genres?: string[];
+  Tags?: string[];
+  OfficialRatings?: string[];
+  Years?: number[];
+}

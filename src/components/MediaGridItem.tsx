@@ -12,10 +12,10 @@ interface MediaGridItemProps {
   item: JellyfinItem;
   variant?: "poster" | "landscape";
   onMutate?: () => void;
-  extraUtilityActions?: ReactNode;
+  extraActionSections?: ReactNode;
 }
 
-export function MediaGridItem({ item, variant = "poster", onMutate, extraUtilityActions }: MediaGridItemProps) {
+export function MediaGridItem({ item, variant = "poster", onMutate, extraActionSections }: MediaGridItemProps) {
   const imageUrl = variant === "landscape" ? getLandscapeImageUrl(item, 640) : getPosterImageUrl(item, 400);
 
   if (item.Type === "Series") {
@@ -50,8 +50,8 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraUtility
                   onAction={onMutate}
                 />
               ) : null}
-              {extraUtilityActions}
             </ActionPanel.Section>
+            {extraActionSections}
           </ActionPanel>
         }
       />
@@ -84,8 +84,8 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraUtility
                   onAction={onMutate}
                 />
               ) : null}
-              {extraUtilityActions}
             </ActionPanel.Section>
+            {extraActionSections}
           </ActionPanel>
         }
       />
@@ -146,7 +146,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraUtility
               {seriesNavAction}
             </>
           }
-          extraUtilityActions={extraUtilityActions}
+          extraActionSections={extraActionSections}
         />
       }
     />
