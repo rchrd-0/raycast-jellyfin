@@ -1,9 +1,10 @@
-import { Action, ActionPanel, Grid, Icon, Keyboard } from "@raycast/api";
+import { Action, ActionPanel, Grid, Icon, Keyboard, useNavigation } from "@raycast/api";
 import type { ReactNode } from "react";
 import { formatDisplayTitle, formatEpisodeCode, formatProgressSubtitle, formatYearAndRating } from "../lib/format";
 import { getLandscapeImageUrl, getPosterImageUrl, getWebUrl } from "../lib/jellyfin";
-import type { JellyfinItem } from "../lib/types";
+import type { JellyfinItem, JellyfinPerson } from "../lib/types";
 import { CollectionView } from "./CollectionView";
+import { DirectorView } from "./DirectorView";
 import { ItemDetailView } from "./ItemDetailView";
 import { PlayActions } from "./PlayActions";
 import { SeasonsGridView, SeriesView } from "./SeriesView";
@@ -16,7 +17,45 @@ interface MediaGridItemProps {
 }
 
 export function MediaGridItem({ item, variant = "poster", onMutate, extraActionSections }: MediaGridItemProps) {
+  const { push } = useNavigation();
   const imageUrl = variant === "landscape" ? getLandscapeImageUrl(item, 640) : getPosterImageUrl(item, 400);
+
+  const handleOpenDirector = (director: JellyfinPerson) => {
+    push(<DirectorView director={director} />);
+  };
+
+  if (item.Type === "Person") {
+    return (
+      <Grid.Item
+        title={item.Name}
+        keywords={[item.Name, "director"]}
+        content={imageUrl ? { source: imageUrl } : { source: Icon.Person }}
+        actions={
+          <ActionPanel>
+            <ActionPanel.Section title="Director">
+              <Action.Push
+                title={`View Films by ${item.Name}`}
+                icon={Icon.FilmStrip}
+                target={<DirectorView director={{ Id: item.Id, Name: item.Name }} />}
+              />
+              <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
+            </ActionPanel.Section>
+            <ActionPanel.Section title="Actions">
+              {onMutate ? (
+                <Action
+                  title="Refresh"
+                  icon={Icon.ArrowClockwise}
+                  shortcut={Keyboard.Shortcut.Common.Refresh}
+                  onAction={onMutate}
+                />
+              ) : null}
+            </ActionPanel.Section>
+            {extraActionSections}
+          </ActionPanel>
+        }
+      />
+    );
+  }
 
   if (item.Type === "Series") {
     return (
@@ -31,13 +70,15 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
               <Action.Push
                 title="Browse Episodes"
                 icon={Icon.List}
-                target={<SeriesView seriesId={item.Id} seriesName={item.Name} />}
+                target={<SeriesView seriesId={item.Id} seriesName={item.Name} onOpenDirector={handleOpenDirector} />}
               />
               <Action.Push
                 title="Browse Seasons Grid"
                 icon={Icon.AppWindowGrid2x2}
                 shortcut={{ modifiers: ["cmd"], key: "g" }}
-                target={<SeasonsGridView seriesId={item.Id} seriesName={item.Name} />}
+                target={
+                  <SeasonsGridView seriesId={item.Id} seriesName={item.Name} onOpenDirector={handleOpenDirector} />
+                }
               />
               <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
             </ActionPanel.Section>
@@ -120,6 +161,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
             seriesId={item.SeriesId}
             seriesName={item.SeriesName || "Series"}
             initialSeasonId={item.SeasonId}
+            onOpenDirector={handleOpenDirector}
           />
         }
       />
@@ -141,7 +183,14 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
                 title="View Details"
                 icon={Icon.Sidebar}
                 shortcut={{ modifiers: ["cmd"], key: "d" }}
-                target={<ItemDetailView item={item} onMutate={onMutate} extraNavigationActions={seriesNavAction} />}
+                target={
+                  <ItemDetailView
+                    item={item}
+                    onMutate={onMutate}
+                    extraNavigationActions={seriesNavAction}
+                    onOpenDirector={handleOpenDirector}
+                  />
+                }
               />
               {seriesNavAction}
             </>

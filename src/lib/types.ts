@@ -44,7 +44,23 @@ export interface JellyfinImageTags {
   Logo?: string;
 }
 
-export type JellyfinItemType = "Movie" | "Series" | "Season" | "Episode" | "BoxSet" | "CollectionFolder" | string;
+export interface JellyfinPerson {
+  Id: string;
+  Name: string;
+  Role?: string;
+  Type?: string;
+  PrimaryImageTag?: string;
+}
+
+export type JellyfinItemType =
+  | "Movie"
+  | "Series"
+  | "Season"
+  | "Episode"
+  | "BoxSet"
+  | "CollectionFolder"
+  | "Person"
+  | string;
 
 export interface JellyfinItem {
   Id: string;
@@ -77,6 +93,7 @@ export interface JellyfinItem {
   SeriesPrimaryImageTag?: string;
   UserData?: JellyfinUserData;
   MediaSources?: JellyfinMediaSource[];
+  People?: JellyfinPerson[];
 }
 
 export interface JellyfinItemsResponse {

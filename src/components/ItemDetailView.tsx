@@ -1,4 +1,5 @@
-import { Color, Detail, Icon } from "@raycast/api";
+import { Action, ActionPanel, Color, Detail, Icon } from "@raycast/api";
+import { useCachedPromise } from "@raycast/utils";
 import type { ReactNode } from "react";
 import {
   formatAirDate,
@@ -7,65 +8,119 @@ import {
   formatMediaSourceLabel,
   formatRuntime,
 } from "../lib/format";
-import { getLandscapeImageUrl, getPosterImageUrl } from "../lib/jellyfin";
-import type { JellyfinItem } from "../lib/types";
+import { extractDirectors, getItemById, getLandscapeImageUrl, getPosterImageUrl } from "../lib/jellyfin";
+import type { JellyfinItem, JellyfinPerson } from "../lib/types";
 import { PlayActions } from "./PlayActions";
 
 interface ItemDetailViewProps {
   item: JellyfinItem;
   onMutate?: () => void;
   extraNavigationActions?: ReactNode;
+  onOpenDirector?: (director: JellyfinPerson) => void;
 }
 
-export function ItemDetailView({ item, onMutate, extraNavigationActions }: ItemDetailViewProps) {
+export function ItemDetailView({ item, onMutate, extraNavigationActions, onOpenDirector }: ItemDetailViewProps) {
+  const { data: fullItem = item, isLoading } = useCachedPromise(getItemById, [item.Id], {
+    execute: !item.People,
+    initialData: item,
+    keepPreviousData: true,
+  });
+
+  const displayItem = fullItem ?? item;
+  const directors = extractDirectors(displayItem);
+
   const imageUrl =
-    item.Type === "Episode"
-      ? getLandscapeImageUrl(item, 800)
-      : getLandscapeImageUrl(item, 800) || getPosterImageUrl(item, 500);
+    displayItem.Type === "Episode"
+      ? getLandscapeImageUrl(displayItem, 800)
+      : getLandscapeImageUrl(displayItem, 800) || getPosterImageUrl(displayItem, 500);
 
   const heading =
-    item.Type === "Episode"
-      ? `${item.SeriesName ?? ""} ${formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) ?? ""}`.trim()
-      : item.Name;
+    displayItem.Type === "Episode"
+      ? `${displayItem.SeriesName ?? ""} ${formatEpisodeCode(displayItem.ParentIndexNumber, displayItem.IndexNumber) ?? ""}`.trim()
+      : displayItem.Name;
 
-  const subheading = item.Type === "Episode" ? `## ${item.Name}` : "";
+  const subheading = displayItem.Type === "Episode" ? `## ${displayItem.Name}` : "";
 
   const markdownParts = [
     `# ${heading}`,
     subheading,
-    imageUrl ? `![${item.Name}](${imageUrl})` : "",
-    item.Overview || "_No overview available._",
+    imageUrl ? `![${displayItem.Name}](${imageUrl})` : "",
+    displayItem.Overview || "_No overview available._",
   ].filter(Boolean);
 
-  const runtime = formatRuntime(item.RunTimeTicks);
-  const airDate = formatAirDate(item.PremiereDate);
-  const played = Boolean(item.UserData?.Played);
-  const pct = item.UserData?.PlayedPercentage ? Math.round(item.UserData.PlayedPercentage) : 0;
-  const mediaSources = item.MediaSources ?? [];
+  const runtime = formatRuntime(displayItem.RunTimeTicks);
+  const airDate = formatAirDate(displayItem.PremiereDate);
+  const played = Boolean(displayItem.UserData?.Played);
+  const pct = displayItem.UserData?.PlayedPercentage ? Math.round(displayItem.UserData.PlayedPercentage) : 0;
+  const mediaSources = displayItem.MediaSources ?? [];
+
+  const directorActions =
+    onOpenDirector && directors.length === 1 ? (
+      <Action
+        title={`Films by ${directors[0].Name}`}
+        icon={Icon.Person}
+        shortcut={{ modifiers: ["cmd", "shift"], key: "d" }}
+        onAction={() => onOpenDirector(directors[0])}
+      />
+    ) : onOpenDirector && directors.length > 1 ? (
+      <ActionPanel.Submenu
+        title="Films by Director"
+        icon={Icon.Person}
+        shortcut={{ modifiers: ["cmd", "shift"], key: "d" }}
+      >
+        {directors.map((director) => (
+          <Action
+            key={director.Id}
+            title={director.Name}
+            icon={Icon.Person}
+            onAction={() => onOpenDirector(director)}
+          />
+        ))}
+      </ActionPanel.Submenu>
+    ) : null;
 
   return (
     <Detail
-      navigationTitle={formatDisplayTitle(item)}
+      isLoading={isLoading && !item.People}
+      navigationTitle={formatDisplayTitle(displayItem)}
       markdown={markdownParts.join("\n\n")}
       metadata={
         <Detail.Metadata>
-          <Detail.Metadata.Label title="Type" text={item.Type} />
-          {item.Type === "Episode" && item.SeriesName ? (
-            <Detail.Metadata.Label title="Series" text={item.SeriesName} />
+          <Detail.Metadata.Label title="Type" text={displayItem.Type} />
+          {displayItem.Type === "Episode" && displayItem.SeriesName ? (
+            <Detail.Metadata.Label title="Series" text={displayItem.SeriesName} />
           ) : null}
-          {item.Type === "Episode" && formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) ? (
+          {displayItem.Type === "Episode" &&
+          formatEpisodeCode(displayItem.ParentIndexNumber, displayItem.IndexNumber) ? (
             <Detail.Metadata.Label
               title="Episode"
-              text={formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) ?? ""}
+              text={formatEpisodeCode(displayItem.ParentIndexNumber, displayItem.IndexNumber) ?? ""}
             />
           ) : null}
-          {item.ProductionYear ? <Detail.Metadata.Label title="Year" text={String(item.ProductionYear)} /> : null}
+          {directors.length > 0 ? (
+            <Detail.Metadata.TagList title={directors.length > 1 ? "Directors" : "Director"}>
+              {directors.map((director) => (
+                <Detail.Metadata.TagList.Item
+                  key={director.Id}
+                  text={director.Name}
+                  icon={Icon.Person}
+                  color={onOpenDirector ? Color.Blue : undefined}
+                  onAction={onOpenDirector ? () => onOpenDirector(director) : undefined}
+                />
+              ))}
+            </Detail.Metadata.TagList>
+          ) : null}
+          {displayItem.ProductionYear ? (
+            <Detail.Metadata.Label title="Year" text={String(displayItem.ProductionYear)} />
+          ) : null}
           {airDate ? <Detail.Metadata.Label title="Air Date" text={airDate} /> : null}
           {runtime ? <Detail.Metadata.Label title="Runtime" text={runtime} /> : null}
-          {item.CommunityRating ? (
-            <Detail.Metadata.Label title="Rating" text={`★ ${item.CommunityRating.toFixed(1)}`} />
+          {displayItem.CommunityRating ? (
+            <Detail.Metadata.Label title="Rating" text={`★ ${displayItem.CommunityRating.toFixed(1)}`} />
           ) : null}
-          {item.OfficialRating ? <Detail.Metadata.Label title="Rated" text={item.OfficialRating} /> : null}
+          {displayItem.OfficialRating ? (
+            <Detail.Metadata.Label title="Rated" text={displayItem.OfficialRating} />
+          ) : null}
           <Detail.Metadata.Label
             title="Status"
             text={played ? "Watched" : pct > 0 ? `In Progress (${pct}%)` : "Unwatched"}
@@ -77,9 +132,9 @@ export function ItemDetailView({ item, onMutate, extraNavigationActions }: ItemD
                   : { source: Icon.Circle, tintColor: Color.SecondaryText }
             }
           />
-          {item.Genres && item.Genres.length > 0 ? (
+          {displayItem.Genres && displayItem.Genres.length > 0 ? (
             <Detail.Metadata.TagList title="Genres">
-              {item.Genres.slice(0, 5).map((genre) => (
+              {displayItem.Genres.slice(0, 5).map((genre) => (
                 <Detail.Metadata.TagList.Item key={genre} text={genre} />
               ))}
             </Detail.Metadata.TagList>
@@ -94,7 +149,20 @@ export function ItemDetailView({ item, onMutate, extraNavigationActions }: ItemD
           ))}
         </Detail.Metadata>
       }
-      actions={<PlayActions item={item} onMutate={onMutate} extraNavigationActions={extraNavigationActions} />}
+      actions={
+        <PlayActions
+          item={displayItem}
+          onMutate={onMutate}
+          extraNavigationActions={
+            extraNavigationActions || directorActions ? (
+              <>
+                {directorActions}
+                {extraNavigationActions}
+              </>
+            ) : undefined
+          }
+        />
+      }
     />
   );
 }

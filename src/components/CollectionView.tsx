@@ -1,8 +1,9 @@
-import { Action, ActionPanel, Grid, Icon, Keyboard } from "@raycast/api";
+import { Action, ActionPanel, Grid, Icon, Keyboard, useNavigation } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
 import { formatYearAndRating } from "../lib/format";
 import { getCollectionItems, getPosterImageUrl, getWebUrl } from "../lib/jellyfin";
-import type { JellyfinItem } from "../lib/types";
+import type { JellyfinItem, JellyfinPerson } from "../lib/types";
+import { DirectorView } from "./DirectorView";
 import { ItemDetailView } from "./ItemDetailView";
 import { PlayActions } from "./PlayActions";
 import { SeasonsGridView, SeriesView } from "./SeriesView";
@@ -12,6 +13,7 @@ interface CollectionViewProps {
 }
 
 export function CollectionView({ collection }: CollectionViewProps) {
+  const { push } = useNavigation();
   const {
     data: items = [],
     isLoading,
@@ -19,6 +21,10 @@ export function CollectionView({ collection }: CollectionViewProps) {
   } = useCachedPromise(getCollectionItems, [collection.Id], {
     keepPreviousData: true,
   });
+
+  const handleOpenDirector = (director: JellyfinPerson) => {
+    push(<DirectorView director={director} />);
+  };
 
   return (
     <Grid
@@ -45,12 +51,16 @@ export function CollectionView({ collection }: CollectionViewProps) {
                   <Action.Push
                     title="Browse Episodes"
                     icon={Icon.List}
-                    target={<SeriesView seriesId={item.Id} seriesName={item.Name} />}
+                    target={
+                      <SeriesView seriesId={item.Id} seriesName={item.Name} onOpenDirector={handleOpenDirector} />
+                    }
                   />
                   <Action.Push
                     title="Browse Seasons Grid"
                     icon={Icon.AppWindowGrid2x2}
-                    target={<SeasonsGridView seriesId={item.Id} seriesName={item.Name} />}
+                    target={
+                      <SeasonsGridView seriesId={item.Id} seriesName={item.Name} onOpenDirector={handleOpenDirector} />
+                    }
                   />
                   <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
                   <Action
@@ -80,7 +90,7 @@ export function CollectionView({ collection }: CollectionViewProps) {
                     title="View Details"
                     icon={Icon.Sidebar}
                     shortcut={{ modifiers: ["cmd"], key: "d" }}
-                    target={<ItemDetailView item={item} onMutate={revalidate} />}
+                    target={<ItemDetailView item={item} onMutate={revalidate} onOpenDirector={handleOpenDirector} />}
                   />
                 }
               />

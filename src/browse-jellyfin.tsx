@@ -13,19 +13,22 @@ import {
 } from "./lib/filters";
 import {
   getCollections,
+  getDirectors,
   getLandscapeImageUrl,
   getLibraries,
   getLibraryFilterOptions,
   getLibraryItems,
   getWebUrl,
+  searchDirectors,
   searchItems,
 } from "./lib/jellyfin";
 import type { JellyfinItem, LibraryFilters, LibrarySortOption } from "./lib/types";
 
 const VIEW_ALL_LIBRARIES = "__all_libraries__";
 const VIEW_COLLECTIONS = "__collections__";
+const VIEW_DIRECTORS = "__directors__";
 
-function groupSearchResults(items: JellyfinItem[]) {
+function groupSearchResults(items: JellyfinItem[], directors: JellyfinItem[]) {
   const movies: JellyfinItem[] = [];
   const series: JellyfinItem[] = [];
   const collections: JellyfinItem[] = [];
@@ -38,7 +41,12 @@ function groupSearchResults(items: JellyfinItem[]) {
     else if (item.Type === "Episode") episodes.push(item);
   }
 
-  return { movies, series, collections, episodes };
+  return { movies, series, directors, collections, episodes };
+}
+
+async function searchAll(term: string): Promise<{ items: JellyfinItem[]; directors: JellyfinItem[] }> {
+  const [items, directors] = await Promise.all([searchItems(term, 50), searchDirectors(term, 20)]);
+  return { items, directors };
 }
 
 export default function BrowseJellyfinCommand() {
@@ -61,8 +69,9 @@ export default function BrowseJellyfinCommand() {
   } = useCachedPromise(getLibraries, [], { keepPreviousData: true });
 
   const isCollectionsView = selectedView === VIEW_COLLECTIONS;
+  const isDirectorsView = selectedView === VIEW_DIRECTORS;
   const isAllLibrariesView = selectedView === VIEW_ALL_LIBRARIES;
-  const isLibraryView = !isAllLibrariesView && !isCollectionsView;
+  const isLibraryView = !isAllLibrariesView && !isCollectionsView && !isDirectorsView;
   const selectedLibrary = libraries.find((lib) => lib.Id === selectedView);
 
   const currentFilters: LibraryFilters = isLibraryView
@@ -96,6 +105,9 @@ export default function BrowseJellyfinCommand() {
       if (viewId === VIEW_COLLECTIONS) {
         return getCollections(150);
       }
+      if (viewId === VIEW_DIRECTORS) {
+        return getDirectors(1000);
+      }
       return getLibraryItems(viewId, {
         sort: sortOption,
         limit: 150,
@@ -111,11 +123,11 @@ export default function BrowseJellyfinCommand() {
   );
 
   const {
-    data: searchResults = [],
+    data: searchData,
     isLoading: isLoadingSearch,
     error: searchError,
     revalidate: revalidateSearch,
-  } = useCachedPromise(searchItems, [trimmedSearch, 50], {
+  } = useCachedPromise(searchAll, [trimmedSearch], {
     execute: isSearching,
     keepPreviousData: true,
   });
@@ -130,7 +142,14 @@ export default function BrowseJellyfinCommand() {
   };
 
   const nonCollectionLibraries = libraries.filter((lib) => lib.CollectionType !== "boxsets");
-  const grouped = isSearching ? groupSearchResults(searchResults) : null;
+  const grouped = isSearching ? groupSearchResults(searchData?.items ?? [], searchData?.directors ?? []) : null;
+  const totalSearchCount = grouped
+    ? grouped.movies.length +
+      grouped.series.length +
+      grouped.directors.length +
+      grouped.collections.length +
+      grouped.episodes.length
+    : 0;
   const activeSummary = isLibraryView ? formatActiveFiltersSummary(currentFilters) : [];
 
   const navigationTitle = isSearching
@@ -139,7 +158,9 @@ export default function BrowseJellyfinCommand() {
       ? "Jellyfin Libraries"
       : isCollectionsView
         ? "Jellyfin Collections"
-        : [selectedLibrary?.Name ?? "Library", ...activeSummary, SORT_LABELS[sort]].join(" · ");
+        : isDirectorsView
+          ? "Jellyfin Directors"
+          : [selectedLibrary?.Name ?? "Library", ...activeSummary, SORT_LABELS[sort]].join(" · ");
 
   const filterSection = isLibraryView ? (
     <LibraryFilterSection
@@ -154,6 +175,15 @@ export default function BrowseJellyfinCommand() {
     />
   ) : undefined;
 
+  const directorsSearchSection =
+    grouped && grouped.directors.length > 0 ? (
+      <Grid.Section title="Directors" subtitle={`${grouped.directors.length}`} columns={5} aspectRatio="2/3">
+        {grouped.directors.map((director) => (
+          <MediaGridItem key={director.Id} item={director} variant="poster" onMutate={revalidateSearch} />
+        ))}
+      </Grid.Section>
+    ) : null;
+
   return (
     <Grid
       columns={isAllLibrariesView && !isSearching ? 3 : 5}
@@ -163,7 +193,7 @@ export default function BrowseJellyfinCommand() {
       throttle
       isLoading={isLoading}
       navigationTitle={navigationTitle}
-      searchBarPlaceholder="Search movies, TV shows, episodes, collections..."
+      searchBarPlaceholder="Search movies, TV shows, directors, collections..."
       onSearchTextChange={setSearchText}
       searchBarAccessory={
         <Grid.Dropdown
@@ -174,6 +204,7 @@ export default function BrowseJellyfinCommand() {
           <Grid.Dropdown.Section title="Overview">
             <Grid.Dropdown.Item title="All Libraries" value={VIEW_ALL_LIBRARIES} icon={Icon.AppWindowGrid2x2} />
             <Grid.Dropdown.Item title="Collections" value={VIEW_COLLECTIONS} icon={Icon.Folder} />
+            <Grid.Dropdown.Item title="Directors" value={VIEW_DIRECTORS} icon={Icon.Person} />
           </Grid.Dropdown.Section>
           {nonCollectionLibraries.length > 0 ? (
             <Grid.Dropdown.Section title="Libraries">
@@ -207,6 +238,8 @@ export default function BrowseJellyfinCommand() {
       {/* Search Results */}
       {!error && isSearching && grouped ? (
         <>
+          {isDirectorsView ? directorsSearchSection : null}
+
           {grouped.movies.length > 0 ? (
             <Grid.Section title="Movies" subtitle={`${grouped.movies.length}`} columns={5} aspectRatio="2/3">
               {grouped.movies.map((item) => (
@@ -222,6 +255,8 @@ export default function BrowseJellyfinCommand() {
               ))}
             </Grid.Section>
           ) : null}
+
+          {!isDirectorsView ? directorsSearchSection : null}
 
           {grouped.collections.length > 0 ? (
             <Grid.Section title="Collections" subtitle={`${grouped.collections.length}`} columns={5} aspectRatio="2/3">
@@ -239,7 +274,7 @@ export default function BrowseJellyfinCommand() {
             </Grid.Section>
           ) : null}
 
-          {!isLoading && searchResults.length === 0 ? (
+          {!isLoading && totalSearchCount === 0 ? (
             <Grid.EmptyView
               icon={Icon.MagnifyingGlass}
               title="No Results"
@@ -295,7 +330,7 @@ export default function BrowseJellyfinCommand() {
         </Grid.Section>
       ) : null}
 
-      {/* Specific Library or Collections Grid */}
+      {/* Specific Library, Collections, or Directors Grid */}
       {!error && !isSearching && !isAllLibrariesView ? (
         <>
           {libraryItems.length > 0 ? (
@@ -303,11 +338,17 @@ export default function BrowseJellyfinCommand() {
               title={
                 isCollectionsView
                   ? "Collections"
-                  : activeSummary.length > 0
-                    ? activeSummary.join(" · ")
-                    : (selectedLibrary?.Name ?? "Library")
+                  : isDirectorsView
+                    ? "Directors"
+                    : activeSummary.length > 0
+                      ? activeSummary.join(" · ")
+                      : (selectedLibrary?.Name ?? "Library")
               }
-              subtitle={isCollectionsView ? `${libraryItems.length}` : `${libraryItems.length} · ${SORT_LABELS[sort]}`}
+              subtitle={
+                isCollectionsView || isDirectorsView
+                  ? `${libraryItems.length}`
+                  : `${libraryItems.length} · ${SORT_LABELS[sort]}`
+              }
             >
               {libraryItems.map((item) => (
                 <MediaGridItem

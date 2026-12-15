@@ -5,7 +5,7 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 ## Commands
 
 - **Continue Watching** — 16:9 gallery of in-progress movies/episodes and deduplicated Next Up episodes.
-- **Browse Jellyfin** — Poster gallery for Libraries, Movies, TV Shows (with season selector & episode detail view), Collections, and live server-wide search.
+- **Browse Jellyfin** — Poster gallery for Libraries, Movies, TV Shows (with season selector & episode detail view), Collections, Directors, and live server-wide search (including directors).
 
 ## Actions
 
@@ -13,7 +13,7 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 - **Open in Jellyfin** (opens item details in your browser)
 - **Copy Stream URL** (`⌘⇧C`)
 - **Mark as Watched / Unwatched** (`⌘⇧W`)
-- **View Full Details** (`⌘D`) / **Go to Series** (`⌘⇧G`) / **Browse Seasons Grid** (`⌘G`)
+- **View Full Details** (`⌘D`, with clickable Director tags + `⌘⇧D` Films by Director) / **Go to Series** (`⌘⇧G`) / **Browse Seasons Grid** (`⌘G`)
 - **Filter Library** (`⌘F` Advanced Filters form, `⌘⇧U` Watch Status: Unplayed/Played/Favorites/In Progress, Genre & Decade submenus, `⌘⇧X` Clear Filters)
 - **Sort Library** (`⌘⌥S`: Recently Added, Title A–Z, Release Date, Rating, **Random**; `⌘⇧R` Shuffle Random)
 

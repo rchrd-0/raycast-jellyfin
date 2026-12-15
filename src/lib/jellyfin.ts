@@ -5,6 +5,7 @@ import type {
   JellyfinItem,
   JellyfinItemsResponse,
   JellyfinLibraryFiltersResponse,
+  JellyfinPerson,
   LibraryFilters,
   LibrarySortOption,
 } from "./types";
@@ -104,6 +105,17 @@ function buildImageUrl(
     url.searchParams.set("tag", tag);
   }
   return url.toString();
+}
+
+export function getPersonImageUrl(
+  personId: string,
+  tag?: string,
+  fillWidth = 400,
+  configOverride?: JellyfinConfig
+): string | undefined {
+  if (!tag) return undefined;
+  const config = configOverride ?? getJellyfinConfig();
+  return buildImageUrl(config, personId, "Primary", tag, fillWidth);
 }
 
 export function getPosterImageUrl(
@@ -394,6 +406,86 @@ export async function getEpisodes(
     config
   );
   return data.Items || [];
+}
+
+export async function getDirectors(limit = 1000, configOverride?: JellyfinConfig): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Persons`,
+    {
+      params: {
+        UserId: config.userId,
+        PersonTypes: "Director",
+        SortBy: "SortName",
+        SortOrder: "Ascending",
+        Limit: limit,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function searchDirectors(
+  searchTerm: string,
+  limit = 20,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItem[]> {
+  const trimmed = searchTerm.trim();
+  if (!trimmed) return [];
+  const config = configOverride ?? getJellyfinConfig();
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Persons`,
+    {
+      params: {
+        UserId: config.userId,
+        PersonTypes: "Director",
+        SearchTerm: trimmed,
+        Limit: limit,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export async function getDirectedItems(
+  personId: string,
+  sort: LibrarySortOption = "release-date",
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItem[]> {
+  const config = configOverride ?? getJellyfinConfig();
+  const { SortBy, SortOrder } = getSortParams(sort);
+  const data = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Items`,
+    {
+      params: {
+        PersonIds: personId,
+        PersonTypes: "Director",
+        Recursive: true,
+        IncludeItemTypes: "Movie,Series",
+        SortBy,
+        SortOrder,
+        Limit: 200,
+        Fields: BASE_FIELDS,
+      },
+    },
+    config
+  );
+  return data.Items || [];
+}
+
+export function extractDirectors(item?: JellyfinItem): JellyfinPerson[] {
+  if (!item?.People) return [];
+  const seen = new Set<string>();
+  const directors: JellyfinPerson[] = [];
+  for (const person of item.People) {
+    if (person.Type === "Director" && person.Id && !seen.has(person.Id)) {
+      seen.add(person.Id);
+      directors.push(person);
+    }
+  }
+  return directors;
 }
 
 export async function getItemById(itemId: string, configOverride?: JellyfinConfig): Promise<JellyfinItem> {

@@ -9,7 +9,7 @@ import {
   formatRuntime,
 } from "../lib/format";
 import { getEpisodes, getLandscapeImageUrl, getPosterImageUrl, getSeasons, getWebUrl } from "../lib/jellyfin";
-import type { JellyfinItem } from "../lib/types";
+import type { JellyfinItem, JellyfinPerson } from "../lib/types";
 import { ItemDetailView } from "./ItemDetailView";
 import { PlayActions } from "./PlayActions";
 
@@ -17,6 +17,7 @@ interface SeriesViewProps {
   seriesId: string;
   seriesName: string;
   initialSeasonId?: string;
+  onOpenDirector?: (director: JellyfinPerson) => void;
 }
 
 function pickDefaultSeasonId(seasons: JellyfinItem[], initialSeasonId?: string): string {
@@ -41,7 +42,15 @@ function getEpisodeStatusIcon(episode: JellyfinItem) {
   return { source: Icon.Circle, tintColor: Color.SecondaryText };
 }
 
-export function SeasonsGridView({ seriesId, seriesName }: { seriesId: string; seriesName: string }) {
+export function SeasonsGridView({
+  seriesId,
+  seriesName,
+  onOpenDirector,
+}: {
+  seriesId: string;
+  seriesName: string;
+  onOpenDirector?: (director: JellyfinPerson) => void;
+}) {
   const {
     data: seasons = [],
     isLoading,
@@ -80,7 +89,14 @@ export function SeasonsGridView({ seriesId, seriesName }: { seriesId: string; se
                 <Action.Push
                   title="Browse Episodes"
                   icon={Icon.List}
-                  target={<SeriesView seriesId={seriesId} seriesName={seriesName} initialSeasonId={season.Id} />}
+                  target={
+                    <SeriesView
+                      seriesId={seriesId}
+                      seriesName={seriesName}
+                      initialSeasonId={season.Id}
+                      onOpenDirector={onOpenDirector}
+                    />
+                  }
                 />
                 <Action.OpenInBrowser title="Open Season in Jellyfin" url={getWebUrl(season.Id)} />
                 <Action
@@ -98,7 +114,7 @@ export function SeasonsGridView({ seriesId, seriesName }: { seriesId: string; se
   );
 }
 
-export function SeriesView({ seriesId, seriesName, initialSeasonId }: SeriesViewProps) {
+export function SeriesView({ seriesId, seriesName, initialSeasonId, onOpenDirector }: SeriesViewProps) {
   const {
     data: seasons = [],
     isLoading: isLoadingSeasons,
@@ -207,14 +223,22 @@ export function SeriesView({ seriesId, seriesName, initialSeasonId }: SeriesView
                       title="View Full Details"
                       icon={Icon.Sidebar}
                       shortcut={{ modifiers: ["cmd"], key: "d" }}
-                      target={<ItemDetailView item={episode} onMutate={revalidateAll} />}
+                      target={
+                        <ItemDetailView item={episode} onMutate={revalidateAll} onOpenDirector={onOpenDirector} />
+                      }
                     />
                     {seasons.length > 1 ? (
                       <Action.Push
                         title="Browse Seasons Poster Grid"
                         icon={Icon.AppWindowGrid2x2}
                         shortcut={{ modifiers: ["cmd"], key: "g" }}
-                        target={<SeasonsGridView seriesId={seriesId} seriesName={seriesName} />}
+                        target={
+                          <SeasonsGridView
+                            seriesId={seriesId}
+                            seriesName={seriesName}
+                            onOpenDirector={onOpenDirector}
+                          />
+                        }
                       />
                     ) : null}
                     <Action.OpenInBrowser title="Open Series in Jellyfin" url={getWebUrl(seriesId)} />
