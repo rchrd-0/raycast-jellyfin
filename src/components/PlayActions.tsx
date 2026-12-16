@@ -36,6 +36,7 @@ export function FavoriteAction({ item, onMutate }: Pick<PlayActionsProps, "item"
     <Action
       title={favorite ? "Remove from Favorites" : "Add to Favorites"}
       icon={favorite ? Icon.HeartDisabled : Icon.Heart}
+      shortcut={{ modifiers: ["cmd", "shift"], key: "f" }}
       onAction={() => updateLibraryState(item, "favorite", onMutate)}
     />
   );

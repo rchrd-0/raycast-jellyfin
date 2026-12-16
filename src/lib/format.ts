@@ -31,20 +31,29 @@ export function isInProgress(item: JellyfinItem): boolean {
   return !item.UserData?.Played && percentage > 0 && percentage < 100;
 }
 
+export function getProgressPercentage(item: JellyfinItem): number | undefined {
+  if (!isInProgress(item)) return undefined;
+  const position = item.UserData?.PlaybackPositionTicks ?? 0;
+  const runtime = item.RunTimeTicks ?? 0;
+  const percentage = position && runtime ? (100 * position) / runtime : item.UserData?.PlayedPercentage;
+  if (!percentage || percentage <= 0 || percentage >= 100) return undefined;
+  return percentage;
+}
+
 export function formatProgressSubtitle(item: JellyfinItem): string | undefined {
   const parts: string[] = [];
   const episode = item.Type === "Episode";
   if (item.UserData?.Played) parts.push("✓");
+  if (item.UserData?.IsFavorite) parts.push("♥");
   const label = episode ? formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) : item.ProductionYear;
   if (label) parts.push(String(label));
 
   if (isInProgress(item)) {
-    const position = item.UserData?.PlaybackPositionTicks ?? 0;
     const runtime = item.RunTimeTicks ?? 0;
-    const percentage = position && runtime ? (100 * position) / runtime : item.UserData?.PlayedPercentage;
-    if (percentage && percentage > 0 && percentage < 100) {
+    const percentage = getProgressPercentage(item);
+    if (percentage != null) {
       if (runtime) parts.push(`${formatRuntime(runtime * (1 - percentage / 100))} left`);
-      parts.push(`${Math.min(99, Math.round(percentage))}%`);
+      parts.push(`${Math.max(1, Math.min(99, Math.round(percentage)))}%`);
     } else {
       parts.push("In progress");
     }
@@ -72,6 +81,7 @@ export function formatEpisodeTitle(item: JellyfinItem): string {
 export function formatYearAndRating(item: JellyfinItem): string | undefined {
   const parts: string[] = [];
   if ((item.Type === "Movie" || item.Type === "Episode") && item.UserData?.Played) parts.push("✓");
+  if (item.UserData?.IsFavorite) parts.push("♥");
   if (item.ProductionYear) parts.push(String(item.ProductionYear));
   if (item.CommunityRating) parts.push(`★ ${item.CommunityRating.toFixed(1)}`);
   if (item.Type === "BoxSet" && item.ChildCount != null) {

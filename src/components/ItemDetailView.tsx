@@ -7,6 +7,8 @@ import {
   formatEpisodeCode,
   formatMediaSourceLabel,
   formatRuntime,
+  getProgressPercentage,
+  isInProgress,
 } from "../lib/format";
 import { extractDirectors, getItemById, getLandscapeImageUrl, getPosterImageUrl } from "../lib/jellyfin";
 import type { JellyfinItem, JellyfinPerson } from "../lib/types";
@@ -54,7 +56,21 @@ export function ItemDetailView({ item, onMutate, extraNavigationActions, onOpenD
   const runtime = formatRuntime(displayItem.RunTimeTicks);
   const airDate = formatAirDate(displayItem.PremiereDate);
   const played = Boolean(displayItem.UserData?.Played);
-  const pct = displayItem.UserData?.PlayedPercentage ? Math.round(displayItem.UserData.PlayedPercentage) : 0;
+  const favorite = Boolean(displayItem.UserData?.IsFavorite);
+  const inProgress = isInProgress(displayItem);
+  const rawPct = getProgressPercentage(displayItem);
+  const pct = rawPct != null ? Math.max(1, Math.min(99, Math.round(rawPct))) : undefined;
+  const statusText = inProgress
+    ? played
+      ? pct
+        ? `Rewatching (${pct}%)`
+        : "Rewatching"
+      : pct
+        ? `In Progress (${pct}%)`
+        : "In Progress"
+    : played
+      ? "Watched"
+      : "Unwatched";
   const mediaSources = displayItem.MediaSources ?? [];
 
   const directorActions =
@@ -126,15 +142,18 @@ export function ItemDetailView({ item, onMutate, extraNavigationActions, onOpenD
           ) : null}
           <Detail.Metadata.Label
             title="Status"
-            text={played ? "Watched" : pct > 0 ? `In Progress (${pct}%)` : "Unwatched"}
+            text={statusText}
             icon={
-              played
-                ? { source: Icon.CheckCircle, tintColor: Color.Green }
-                : pct > 0
-                  ? { source: Icon.CircleProgress50, tintColor: Color.Blue }
+              inProgress
+                ? { source: Icon.CircleProgress50, tintColor: Color.Blue }
+                : played
+                  ? { source: Icon.CheckCircle, tintColor: Color.Green }
                   : { source: Icon.Circle, tintColor: Color.SecondaryText }
             }
           />
+          {favorite ? (
+            <Detail.Metadata.Label title="Favorite" text="Yes" icon={{ source: Icon.Heart, tintColor: Color.Red }} />
+          ) : null}
           {displayItem.Genres && displayItem.Genres.length > 0 ? (
             <Detail.Metadata.TagList title="Genres">
               {displayItem.Genres.slice(0, 5).map((genre) => (

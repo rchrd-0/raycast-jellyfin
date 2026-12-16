@@ -73,6 +73,81 @@ async function searchAll(term: string): Promise<{ items: JellyfinItem[]; directo
 }
 
 const PAGE_SIZE = 150;
+const DIRECTORS_PAGE_SIZE = 1000;
+
+async function pickRandomMovie(
+  libraryId: string,
+  filters: LibraryFilters,
+  availableYears: number[] | undefined,
+  excludeId?: string
+): Promise<JellyfinItem | undefined> {
+  const result = await getLibraryItems(libraryId, {
+    sort: "random",
+    limit: excludeId ? 2 : 1,
+    includeItemTypes: "Movie",
+    filters,
+    availableYears,
+  });
+  const movies = result.Items.filter((item) => item.Type === "Movie");
+  return excludeId ? (movies.find((item) => item.Id !== excludeId) ?? movies[0]) : movies[0];
+}
+
+function RandomMovieDetailView({
+  initialMovie,
+  libraryId,
+  filters,
+  availableYears,
+  onMutate,
+}: {
+  initialMovie: JellyfinItem;
+  libraryId: string;
+  filters: LibraryFilters;
+  availableYears: number[] | undefined;
+  onMutate: () => void;
+}) {
+  const { push } = useNavigation();
+  const [movie, setMovie] = useState<JellyfinItem>(initialMovie);
+
+  async function pickAnother() {
+    const toast = await showToast({ style: Toast.Style.Animated, title: "Picking another movie…" });
+    try {
+      const nextMovie = await pickRandomMovie(libraryId, filters, availableYears, movie.Id);
+      if (!nextMovie) {
+        toast.style = Toast.Style.Failure;
+        toast.title = "No matching movies";
+        return;
+      }
+      if (nextMovie.Id === movie.Id) {
+        toast.style = Toast.Style.Success;
+        toast.title = "Only one matching movie";
+        return;
+      }
+      await toast.hide();
+      setMovie(nextMovie);
+    } catch (pickError) {
+      toast.style = Toast.Style.Failure;
+      toast.title = "Could not pick a movie";
+      toast.message = pickError instanceof Error ? pickError.message : String(pickError);
+    }
+  }
+
+  return (
+    <ItemDetailView
+      key={movie.Id}
+      item={movie}
+      onMutate={onMutate}
+      onOpenDirector={(director) => push(<DirectorView director={director} />)}
+      extraNavigationActions={
+        <Action
+          title="Pick Another"
+          icon={Icon.Shuffle}
+          shortcut={{ modifiers: ["cmd", "shift"], key: "r" }}
+          onAction={pickAnother}
+        />
+      }
+    />
+  );
+}
 
 async function fetchBrowsePage(
   viewId: string,
@@ -81,7 +156,7 @@ async function fetchBrowsePage(
   availableYears: number[] | undefined,
   seen: string[]
 ) {
-  const pageSize = viewId === VIEW_DIRECTORS ? 1000 : PAGE_SIZE;
+  const pageSize = viewId === VIEW_DIRECTORS ? DIRECTORS_PAGE_SIZE : PAGE_SIZE;
   const random = sort === "random" && viewId !== VIEW_COLLECTIONS && viewId !== VIEW_DIRECTORS;
   // Jellyfin reshuffles on every random request. Draw enough to skip all previous picks.
   const result =
@@ -144,13 +219,20 @@ export default function BrowseJellyfinCommand() {
     });
   };
 
-  const { data: filterOptions } = useCachedPromise(getLibraryFilterOptions, [selectedView], {
-    execute: isLibraryView && !isSearching,
-  });
+  const { data: filterOptions, isLoading: isLoadingFilterOptions } = useCachedPromise(
+    getLibraryFilterOptions,
+    [selectedView],
+    {
+      execute: isLibraryView && !isSearching,
+    }
+  );
 
   const availableGenres = filterOptions?.Genres ?? [];
   const availableYears = filterOptions?.Years;
   const filtersKey = serializeLibraryFilters(currentFilters);
+  const effectiveSort: LibrarySortOption = isLibraryView ? sort : "title";
+  const waitingForDecadeYears =
+    isLibraryView && Boolean(currentFilters.decade) && filterOptions === undefined && isLoadingFilterOptions;
 
   const {
     data: pages = [],
@@ -162,12 +244,20 @@ export default function BrowseJellyfinCommand() {
     (viewId: string, sortOption: LibrarySortOption, _filtersKey: string, years?: number[]) =>
       ({ cursor = [] }: { cursor?: string[] }) =>
         fetchBrowsePage(viewId, sortOption, currentFilters, years, cursor),
-    [selectedView, sort, filtersKey, currentFilters.decade ? availableYears : undefined],
-    { execute: !isSearching && !isAllLibrariesView }
+    [selectedView, effectiveSort, filtersKey, currentFilters.decade ? availableYears : undefined],
+    { execute: !isSearching && !isAllLibrariesView && !waitingForDecadeYears }
   );
   const libraryItems = pages.flatMap((page: JellyfinItemsResponse) => page.Items);
   const total = pages.at(-1)?.TotalRecordCount ?? libraryItems.length;
   const count = total > libraryItems.length ? `${libraryItems.length} of ${total}` : String(libraryItems.length);
+  const gridPagination =
+    !isSearching && !isAllLibrariesView && effectiveSort !== "random" && pagination
+      ? {
+          ...pagination,
+          pageSize: isDirectorsView ? DIRECTORS_PAGE_SIZE : PAGE_SIZE,
+          hasMore: pagination.hasMore && libraryItems.length < total,
+        }
+      : undefined;
 
   const {
     data: searchData,
@@ -180,7 +270,9 @@ export default function BrowseJellyfinCommand() {
   });
 
   const error = librariesError || (isSearching ? searchError : !isAllLibrariesView && itemsError);
-  const isLoading = isLoadingLibraries || (isSearching ? isLoadingSearch : !isAllLibrariesView && isLoadingItems);
+  const isLoading =
+    isLoadingLibraries ||
+    (isSearching ? isLoadingSearch : !isAllLibrariesView && (isLoadingItems || waitingForDecadeYears));
 
   const revalidateCurrent = () => {
     revalidateLibraries();
@@ -204,25 +296,20 @@ export default function BrowseJellyfinCommand() {
   async function surpriseMe() {
     const toast = await showToast({ style: Toast.Style.Animated, title: "Picking a movie…" });
     try {
-      const result = await getLibraryItems(selectedView, {
-        sort: "random",
-        limit: 1,
-        includeItemTypes: "Movie",
-        filters: currentFilters,
-        availableYears,
-      });
-      const movie = result.Items[0];
-      if (movie?.Type !== "Movie") {
+      const movie = await pickRandomMovie(selectedView, currentFilters, availableYears);
+      if (!movie) {
         toast.style = Toast.Style.Failure;
         toast.title = "No matching movies";
         return;
       }
       await toast.hide();
       push(
-        <ItemDetailView
-          item={movie}
+        <RandomMovieDetailView
+          initialMovie={movie}
+          libraryId={selectedView}
+          filters={currentFilters}
+          availableYears={availableYears}
           onMutate={revalidateItems}
-          onOpenDirector={(director) => push(<DirectorView director={director} />)}
         />
       );
     } catch (pickError) {
@@ -281,6 +368,7 @@ export default function BrowseJellyfinCommand() {
       filtering={false}
       throttle
       isLoading={isLoading}
+      pagination={gridPagination}
       navigationTitle={navigationTitle}
       searchText={searchText}
       searchBarPlaceholder="Search all of Jellyfin…"

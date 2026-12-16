@@ -41,10 +41,12 @@ const browseAction = (
   />
 );
 
+const RESUME_LIMIT = 24;
+
 export default function ContinueWatchingCommand() {
   const { baseUrl, userId } = getPreferenceValues<ExtensionPreferences>();
   const [hidden, setHidden] = useCachedState<Record<string, string>>(
-    `hidden-resume:${baseUrl.replace(/\/+$/, "")}:${userId}`,
+    `hidden-resume:${baseUrl.trim().replace(/\/+$/, "")}:${userId.trim()}`,
     {}
   );
 
@@ -72,18 +74,24 @@ export default function ContinueWatchingCommand() {
     });
   }
 
-  const resume = useCachedPromise(getContinueWatching, [24], {
+  const resume = useCachedPromise(getContinueWatching, [RESUME_LIMIT], {
     keepPreviousData: true,
     onData(items) {
-      // An item missing from this limited page may still be resumable.
-      const changed = items.filter((item) => item.Id in hidden && hidden[item.Id] !== playbackPosition(item));
-      if (changed.length) restore(changed.map((item) => item.Id));
+      const currentIds = new Set(items.map((item) => item.Id));
+      const changedIds = items
+        .filter((item) => item.Id in hidden && hidden[item.Id] !== playbackPosition(item))
+        .map((item) => item.Id);
+      // Only prune missing IDs when we know the Resume list was not truncated at RESUME_LIMIT.
+      const prunedIds = items.length < RESUME_LIMIT ? Object.keys(hidden).filter((id) => !currentIds.has(id)) : [];
+      const toRestore = [...changedIds, ...prunedIds];
+      if (toRestore.length) restore(toRestore);
     },
   });
   const next = useCachedPromise(getNextUp, [24], { keepPreviousData: true });
   const resumeItems = resume.data ?? [];
   const resumeIds = new Set(resumeItems.map((item) => item.Id));
   const visibleResume = resumeItems.filter((item) => hidden[item.Id] !== playbackPosition(item));
+  const hiddenCount = resumeItems.length - visibleResume.length;
   const sections = [
     { title: "Continue Watching", items: visibleResume, request: resume },
     { title: "Next Up", items: (next.data ?? []).filter((item) => !resumeIds.has(item.Id)), request: next },
@@ -99,8 +107,12 @@ export default function ContinueWatchingCommand() {
     <Action key={title} title={`Retry ${title}`} icon={Icon.ArrowClockwise} onAction={request.revalidate} />
   ));
   const restoreAction =
-    Object.keys(hidden).length > 0 ? (
-      <Action title="Restore Hidden Items" icon={Icon.Eye} onAction={() => setHidden({})} />
+    hiddenCount > 0 ? (
+      <Action
+        title={hiddenCount === 1 ? "Restore Hidden Item" : `Restore Hidden Items (${hiddenCount})`}
+        icon={Icon.Eye}
+        onAction={() => setHidden({})}
+      />
     ) : null;
   const extraActions = (item: JellyfinItem, canHide: boolean) => (
     <ActionPanel.Section>

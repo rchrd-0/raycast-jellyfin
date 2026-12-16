@@ -15,9 +15,9 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 - **Open in Jellyfin** (opens item details in your browser)
 - **Copy Stream URL** (`⌘⇧C`)
 - **Back to All Libraries** (`⌘[`) clears the search and keeps your library filters.
-- **Load More** appears in the action panel when a library, Collections, or Directors has more results. The heading shows how many are loaded, for example `150 of 842`.
-- **Surprise Me** opens details for a random movie from the full filtered library.
-- **Add to Favorites** / **Remove from Favorites** updates your Jellyfin favorites.
+- **Load More** loads additional pages automatically as you scroll (on standard sorts), and also appears in the action panel for `Random` sort or keyboard paging. The heading shows how many are loaded, for example `150 of 842`.
+- **Surprise Me** opens details for a random movie from the full filtered library, with **Pick Another** (`⌘⇧R`) to re-roll in place.
+- **Add to Favorites** / **Remove from Favorites** (`⌘⇧F`) updates your Jellyfin favorites. A ♥ marks favorited items in the grid and detail view.
 - **Mark as Watched / Unwatched** (`⌘⇧W`). A ✓ marks watched movies and episodes in the grid.
 - **View Full Details** (`⌘D`, with clickable Director tags + `⌘⇧D` Films by Director) / **Go to Series** (`⌘⇧G`) / **Browse Seasons Grid** (`⌘G`)
 - **Filter Library** (`⌘F` Advanced Filters form, `⌘⇧U` Watch Status: Unplayed/Played/Favorites/In Progress, Genre & Decade submenus, `⌘⇧X` Clear Filters)
@@ -37,7 +37,7 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 
 To get your personal token, sign in to Jellyfin Web with the account you use for playback. Choose **Copy Stream URL** on a movie or episode. Paste only the value after `api_key=` up to the next `&` or the end of the URL. Keep both the token and stream URL private.
 
-This setup uses your personal session for playback history, progress, and Next Up. Existing Raycast credentials stay in place. For local scripts, the environment variable is still `JELLYFIN_API_KEY`.
+This setup uses your personal session for playback history, progress, and Next Up. Note that signing out of that Jellyfin Web browser session invalidates the token. Existing Raycast credentials stay in place. For local scripts, the environment variable is still `JELLYFIN_API_KEY`.
 
 ## Scripts
 
