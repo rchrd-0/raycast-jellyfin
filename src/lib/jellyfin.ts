@@ -183,44 +183,22 @@ export async function getLibraries(configOverride?: JellyfinConfig): Promise<Jel
   return data.Items || [];
 }
 
-export async function getContinueWatchingAndNextUp(
-  limit = 24,
-  configOverride?: JellyfinConfig
-): Promise<{ continueWatching: JellyfinItem[]; nextUp: JellyfinItem[] }> {
-  const config = configOverride ?? getJellyfinConfig();
+export async function getContinueWatching(limit = 24, config = getJellyfinConfig()): Promise<JellyfinItem[]> {
+  const result = await jellyfinFetch<JellyfinItemsResponse>(
+    `/Users/${encodeURIComponent(config.userId)}/Items/Resume`,
+    { params: { Limit: limit, Recursive: true, MediaTypes: "Video", Fields: BASE_FIELDS } },
+    config
+  );
+  return result.Items ?? [];
+}
 
-  const [resumeRes, nextUpRes] = await Promise.all([
-    jellyfinFetch<JellyfinItemsResponse>(
-      `/Users/${encodeURIComponent(config.userId)}/Items/Resume`,
-      {
-        params: {
-          Limit: limit,
-          Recursive: true,
-          MediaTypes: "Video",
-          Fields: BASE_FIELDS,
-        },
-      },
-      config
-    ),
-    jellyfinFetch<JellyfinItemsResponse>(
-      `/Shows/NextUp`,
-      {
-        params: {
-          UserId: config.userId,
-          Limit: limit,
-          EnableResumable: false,
-          Fields: BASE_FIELDS,
-        },
-      },
-      config
-    ),
-  ]);
-
-  const continueWatching = resumeRes.Items || [];
-  const resumeIds = new Set(continueWatching.map((item) => item.Id));
-  const nextUp = (nextUpRes.Items || []).filter((item) => !resumeIds.has(item.Id));
-
-  return { continueWatching, nextUp };
+export async function getNextUp(limit = 24, config = getJellyfinConfig()): Promise<JellyfinItem[]> {
+  const result = await jellyfinFetch<JellyfinItemsResponse>(
+    "/Shows/NextUp",
+    { params: { UserId: config.userId, Limit: limit, EnableResumable: false, Fields: BASE_FIELDS } },
+    config
+  );
+  return result.Items ?? [];
 }
 
 function getSortParams(sort: LibrarySortOption): { SortBy: string; SortOrder: "Ascending" | "Descending" } {

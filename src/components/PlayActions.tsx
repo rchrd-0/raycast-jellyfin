@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Icon, Keyboard, Toast, open, showToast } from "@raycast/api";
 import type { ReactNode } from "react";
 import { getJellyfinConfig } from "../lib/config";
-import { formatDisplayTitle, formatMediaSourceLabel } from "../lib/format";
+import { formatDisplayTitle, formatMediaSourceLabel, isInProgress } from "../lib/format";
 import { getIinaUrl, getStreamUrl, getWebUrl, setFavoriteState, setPlayedState } from "../lib/jellyfin";
 import type { JellyfinItem } from "../lib/types";
 
@@ -75,7 +75,14 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraActio
   const webUrl = getWebUrl(item.Id);
   const mediaSources = item.MediaSources ?? [];
 
-  const iinaAction = <Action key="iina" title="Open in IINA" icon={Icon.Play} onAction={() => openInIina(item)} />;
+  const iinaAction = (
+    <Action
+      key="iina"
+      title={isInProgress(item) ? "Resume in IINA" : "Play in IINA"}
+      icon={Icon.Play}
+      onAction={() => openInIina(item)}
+    />
+  );
 
   const browserAction = <Action.OpenInBrowser key="browser" title="Open in Jellyfin" icon={Icon.Globe} url={webUrl} />;
 

@@ -24,28 +24,34 @@ export function formatEpisodeCode(season?: number, episode?: number): string | u
   return `${s}${e}`;
 }
 
+export function isInProgress(item: JellyfinItem): boolean {
+  const position = item.UserData?.PlaybackPositionTicks ?? 0;
+  if (position > 0) return !item.RunTimeTicks || position < item.RunTimeTicks;
+  const percentage = item.UserData?.PlayedPercentage ?? 0;
+  return !item.UserData?.Played && percentage > 0 && percentage < 100;
+}
+
 export function formatProgressSubtitle(item: JellyfinItem): string | undefined {
   const parts: string[] = [];
-  if ((item.Type === "Movie" || item.Type === "Episode") && item.UserData?.Played) parts.push("✓");
+  const episode = item.Type === "Episode";
+  if (item.UserData?.Played) parts.push("✓");
+  const label = episode ? formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) : item.ProductionYear;
+  if (label) parts.push(String(label));
 
-  if (item.Type === "Episode") {
-    const code = formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber);
-    if (code) parts.push(code);
-    if (item.Name) parts.push(item.Name);
-  } else if (item.ProductionYear) {
-    parts.push(String(item.ProductionYear));
-  }
-
-  const positionTicks = item.UserData?.PlaybackPositionTicks ?? 0;
-  const runtimeTicks = item.RunTimeTicks ?? 0;
-  if (positionTicks > 0 && runtimeTicks > positionTicks) {
-    const remaining = formatRuntime(runtimeTicks - positionTicks);
-    if (remaining) parts.push(`${remaining} left`);
-  } else if (item.UserData?.PlayedPercentage && item.UserData.PlayedPercentage > 0) {
-    parts.push(`${Math.round(item.UserData.PlayedPercentage)}%`);
+  if (isInProgress(item)) {
+    const position = item.UserData?.PlaybackPositionTicks ?? 0;
+    const runtime = item.RunTimeTicks ?? 0;
+    const percentage = position && runtime ? (100 * position) / runtime : item.UserData?.PlayedPercentage;
+    if (percentage && percentage > 0 && percentage < 100) {
+      if (runtime) parts.push(`${formatRuntime(runtime * (1 - percentage / 100))} left`);
+      parts.push(`${Math.min(99, Math.round(percentage))}%`);
+    } else {
+      parts.push("In progress");
+    }
   } else {
     const runtime = formatRuntime(item.RunTimeTicks);
     if (runtime) parts.push(runtime);
+    if (episode && item.Name) parts.push(item.Name);
   }
 
   return parts.length > 0 ? parts.join(" · ") : undefined;

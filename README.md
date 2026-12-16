@@ -9,7 +9,8 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 
 ## Actions
 
-- **Open in IINA** (`iina://weblink?url=...` using direct-play `static=true` stream)
+- **Browse Jellyfin** (`⌘B`) opens your libraries from Continue Watching, even when the queue is empty.
+- **Resume in IINA** / **Play in IINA** (`iina://weblink?url=...` using direct-play `static=true` stream)
 - **Open in Jellyfin** (opens item details in your browser)
 - **Copy Stream URL** (`⌘⇧C`)
 - **Back to All Libraries** (`⌘[`) clears the search and keeps your library filters.
@@ -31,7 +32,11 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
    ```bash
    bun run dev
    ```
-3. On first launch in Raycast, enter your **Jellyfin Server URL**, **Jellyfin User ID**, and **Jellyfin API Key** in Extension Preferences (matches the keys in `.env.example`).
+3. On first launch in Raycast, enter your **Jellyfin Server URL**, **Jellyfin User ID**, and **Jellyfin Access Token** in Extension Preferences.
+
+To get your personal token, sign in to Jellyfin Web with the account you use for playback. Choose **Copy Stream URL** on a movie or episode. Paste only the value after `api_key=` up to the next `&` or the end of the URL. Keep both the token and stream URL private.
+
+This setup uses your personal session for playback history, progress, and Next Up. Existing Raycast credentials stay in place. For local scripts, the environment variable is still `JELLYFIN_API_KEY`.
 
 ## Scripts
 

@@ -12,7 +12,7 @@ type ExtensionPreferences = {
   "baseUrl": string,
   /** Jellyfin User ID - Your Jellyfin User ID (32-character hex ID from Dashboard → Users) */
   "userId": string,
-  /** Jellyfin API Key - API key generated in Jellyfin Dashboard → API Keys */
+  /** Jellyfin Access Token - In Jellyfin Web, choose Copy Stream URL and paste only the api_key value for your account. */
   "apiKey": string,
   /** Default Play Action - Primary action when pressing Enter on a movie or episode */
   "defaultAction": "iina" | "browser" | "copy"

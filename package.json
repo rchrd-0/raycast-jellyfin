@@ -68,10 +68,10 @@
     },
     {
       "name": "apiKey",
-      "title": "Jellyfin API Key",
-      "description": "API key generated in Jellyfin Dashboard → API Keys",
+      "title": "Jellyfin Access Token",
+      "description": "In Jellyfin Web, choose Copy Stream URL and paste only the api_key value for your account.",
       "type": "password",
-      "placeholder": "Enter Jellyfin API key",
+      "placeholder": "Enter Jellyfin access token",
       "required": true
     },
     {

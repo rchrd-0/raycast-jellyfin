@@ -27,7 +27,7 @@ export function getJellyfinConfig(): JellyfinConfig {
 
   if (!baseUrl || !userId || !apiKey) {
     throw new Error(
-      "Missing Jellyfin configuration. Set Jellyfin Server URL, User ID, and API Key in Raycast Extension Preferences."
+      "Missing Jellyfin configuration. Set Jellyfin Server URL, User ID, and Access Token in Raycast Extension Preferences."
     );
   }
 
