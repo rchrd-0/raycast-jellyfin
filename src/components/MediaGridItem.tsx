@@ -24,6 +24,17 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
     push(<DirectorView director={director} />);
   };
 
+  const refreshSection = onMutate ? (
+    <ActionPanel.Section title="Actions">
+      <Action
+        title="Refresh"
+        icon={Icon.ArrowClockwise}
+        shortcut={Keyboard.Shortcut.Common.Refresh}
+        onAction={onMutate}
+      />
+    </ActionPanel.Section>
+  ) : null;
+
   if (item.Type === "Person") {
     return (
       <Grid.Item
@@ -40,16 +51,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
               />
               <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
             </ActionPanel.Section>
-            <ActionPanel.Section title="Actions">
-              {onMutate ? (
-                <Action
-                  title="Refresh"
-                  icon={Icon.ArrowClockwise}
-                  shortcut={Keyboard.Shortcut.Common.Refresh}
-                  onAction={onMutate}
-                />
-              ) : null}
-            </ActionPanel.Section>
+            {refreshSection}
             {extraActionSections}
           </ActionPanel>
         }
@@ -82,16 +84,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
               />
               <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
             </ActionPanel.Section>
-            <ActionPanel.Section title="Actions">
-              {onMutate ? (
-                <Action
-                  title="Refresh"
-                  icon={Icon.ArrowClockwise}
-                  shortcut={Keyboard.Shortcut.Common.Refresh}
-                  onAction={onMutate}
-                />
-              ) : null}
-            </ActionPanel.Section>
+            {refreshSection}
             {extraActionSections}
           </ActionPanel>
         }
@@ -116,16 +109,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
               />
               <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
             </ActionPanel.Section>
-            <ActionPanel.Section title="Actions">
-              {onMutate ? (
-                <Action
-                  title="Refresh"
-                  icon={Icon.ArrowClockwise}
-                  shortcut={Keyboard.Shortcut.Common.Refresh}
-                  onAction={onMutate}
-                />
-              ) : null}
-            </ActionPanel.Section>
+            {refreshSection}
             {extraActionSections}
           </ActionPanel>
         }

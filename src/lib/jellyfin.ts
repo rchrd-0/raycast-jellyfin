@@ -107,17 +107,6 @@ function buildImageUrl(
   return url.toString();
 }
 
-export function getPersonImageUrl(
-  personId: string,
-  tag?: string,
-  fillWidth = 400,
-  configOverride?: JellyfinConfig
-): string | undefined {
-  if (!tag) return undefined;
-  const config = configOverride ?? getJellyfinConfig();
-  return buildImageUrl(config, personId, "Primary", tag, fillWidth);
-}
-
 export function getPosterImageUrl(
   item: JellyfinItem,
   fillWidth = 400,

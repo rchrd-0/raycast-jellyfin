@@ -2,7 +2,6 @@ import { Action, ActionPanel, Grid, Icon, Keyboard, openExtensionPreferences } f
 import { useCachedPromise, useCachedState } from "@raycast/utils";
 import { useState } from "react";
 import { LibraryFilterSection } from "./components/LibraryFilterActions";
-import { LibraryView } from "./components/LibraryView";
 import { MediaGridItem } from "./components/MediaGridItem";
 import {
   DEFAULT_LIBRARY_FILTERS,
@@ -28,7 +27,7 @@ const VIEW_ALL_LIBRARIES = "__all_libraries__";
 const VIEW_COLLECTIONS = "__collections__";
 const VIEW_DIRECTORS = "__directors__";
 
-function groupSearchResults(items: JellyfinItem[], directors: JellyfinItem[]) {
+function getSearchSections(items: JellyfinItem[], directors: JellyfinItem[], directorsFirst: boolean) {
   const movies: JellyfinItem[] = [];
   const series: JellyfinItem[] = [];
   const collections: JellyfinItem[] = [];
@@ -41,11 +40,23 @@ function groupSearchResults(items: JellyfinItem[], directors: JellyfinItem[]) {
     else if (item.Type === "Episode") episodes.push(item);
   }
 
-  return { movies, series, directors, collections, episodes };
+  const sections: { title: string; items: JellyfinItem[]; landscape?: boolean }[] = [
+    { title: "Movies", items: movies },
+    { title: "TV Shows", items: series },
+  ];
+  const directorSection = { title: "Directors", items: directors };
+  if (directorsFirst) sections.unshift(directorSection);
+  else sections.push(directorSection);
+
+  return [
+    ...sections,
+    { title: "Collections", items: collections },
+    { title: "Episodes", items: episodes, landscape: true },
+  ].filter((section) => section.items.length > 0);
 }
 
 async function searchAll(term: string): Promise<{ items: JellyfinItem[]; directors: JellyfinItem[] }> {
-  const [items, directors] = await Promise.all([searchItems(term, 50), searchDirectors(term, 20)]);
+  const [items, directors] = await Promise.all([searchItems(term), searchDirectors(term)]);
   return { items, directors };
 }
 
@@ -103,14 +114,13 @@ export default function BrowseJellyfinCommand() {
   } = useCachedPromise(
     async (viewId: string, sortOption: LibrarySortOption, _filtersKey: string) => {
       if (viewId === VIEW_COLLECTIONS) {
-        return getCollections(150);
+        return getCollections();
       }
       if (viewId === VIEW_DIRECTORS) {
-        return getDirectors(1000);
+        return getDirectors();
       }
       return getLibraryItems(viewId, {
         sort: sortOption,
-        limit: 150,
         filters: currentFilters,
         availableYears,
       });
@@ -142,29 +152,21 @@ export default function BrowseJellyfinCommand() {
   };
 
   const nonCollectionLibraries = libraries.filter((lib) => lib.CollectionType !== "boxsets");
-  const grouped = isSearching ? groupSearchResults(searchData?.items ?? [], searchData?.directors ?? []) : null;
-  const totalSearchCount = grouped
-    ? grouped.movies.length +
-      grouped.series.length +
-      grouped.directors.length +
-      grouped.collections.length +
-      grouped.episodes.length
-    : 0;
+  const searchSections = isSearching
+    ? getSearchSections(searchData?.items ?? [], searchData?.directors ?? [], isDirectorsView)
+    : [];
+  const libraryName = selectedLibrary?.Name ?? "Library";
   const activeSummary = isLibraryView ? formatActiveFiltersSummary(currentFilters) : [];
-
-  const navigationTitle = isSearching
-    ? `Search: ${trimmedSearch}`
-    : isAllLibrariesView
-      ? "Jellyfin Libraries"
-      : isCollectionsView
-        ? "Jellyfin Collections"
-        : isDirectorsView
-          ? "Jellyfin Directors"
-          : [selectedLibrary?.Name ?? "Library", ...activeSummary, SORT_LABELS[sort]].join(" · ");
+  const hasFilters = isLibraryView && hasActiveFilters(currentFilters);
+  const overviewTitle = isCollectionsView ? "Collections" : isDirectorsView ? "Directors" : "Libraries";
+  const viewTitle = isLibraryView
+    ? [libraryName, ...activeSummary, SORT_LABELS[sort]].join(" · ")
+    : `Jellyfin ${overviewTitle}`;
+  const navigationTitle = isSearching ? `Search: ${trimmedSearch}` : viewTitle;
 
   const filterSection = isLibraryView ? (
     <LibraryFilterSection
-      libraryName={selectedLibrary?.Name ?? "Library"}
+      libraryName={libraryName}
       isTvLibrary={selectedLibrary?.CollectionType === "tvshows"}
       availableGenres={availableGenres}
       filters={currentFilters}
@@ -174,15 +176,6 @@ export default function BrowseJellyfinCommand() {
       onShuffle={revalidateItems}
     />
   ) : undefined;
-
-  const directorsSearchSection =
-    grouped && grouped.directors.length > 0 ? (
-      <Grid.Section title="Directors" subtitle={`${grouped.directors.length}`} columns={5} aspectRatio="2/3">
-        {grouped.directors.map((director) => (
-          <MediaGridItem key={director.Id} item={director} variant="poster" onMutate={revalidateSearch} />
-        ))}
-      </Grid.Section>
-    ) : null;
 
   return (
     <Grid
@@ -236,45 +229,28 @@ export default function BrowseJellyfinCommand() {
       ) : null}
 
       {/* Search Results */}
-      {!error && isSearching && grouped ? (
+      {!error && isSearching ? (
         <>
-          {isDirectorsView ? directorsSearchSection : null}
-
-          {grouped.movies.length > 0 ? (
-            <Grid.Section title="Movies" subtitle={`${grouped.movies.length}`} columns={5} aspectRatio="2/3">
-              {grouped.movies.map((item) => (
-                <MediaGridItem key={item.Id} item={item} variant="poster" onMutate={revalidateSearch} />
+          {searchSections.map(({ title, items, landscape }) => (
+            <Grid.Section
+              key={title}
+              title={title}
+              subtitle={String(items.length)}
+              columns={landscape ? 3 : 5}
+              aspectRatio={landscape ? "16/9" : "2/3"}
+            >
+              {items.map((item) => (
+                <MediaGridItem
+                  key={item.Id}
+                  item={item}
+                  variant={landscape ? "landscape" : "poster"}
+                  onMutate={revalidateSearch}
+                />
               ))}
             </Grid.Section>
-          ) : null}
+          ))}
 
-          {grouped.series.length > 0 ? (
-            <Grid.Section title="TV Shows" subtitle={`${grouped.series.length}`} columns={5} aspectRatio="2/3">
-              {grouped.series.map((item) => (
-                <MediaGridItem key={item.Id} item={item} variant="poster" onMutate={revalidateSearch} />
-              ))}
-            </Grid.Section>
-          ) : null}
-
-          {!isDirectorsView ? directorsSearchSection : null}
-
-          {grouped.collections.length > 0 ? (
-            <Grid.Section title="Collections" subtitle={`${grouped.collections.length}`} columns={5} aspectRatio="2/3">
-              {grouped.collections.map((item) => (
-                <MediaGridItem key={item.Id} item={item} variant="poster" onMutate={revalidateSearch} />
-              ))}
-            </Grid.Section>
-          ) : null}
-
-          {grouped.episodes.length > 0 ? (
-            <Grid.Section title="Episodes" subtitle={`${grouped.episodes.length}`} columns={3} aspectRatio="16/9">
-              {grouped.episodes.map((item) => (
-                <MediaGridItem key={item.Id} item={item} variant="landscape" onMutate={revalidateSearch} />
-              ))}
-            </Grid.Section>
-          ) : null}
-
-          {!isLoading && totalSearchCount === 0 ? (
+          {!isLoading && searchSections.length === 0 ? (
             <Grid.EmptyView
               icon={Icon.MagnifyingGlass}
               title="No Results"
@@ -297,22 +273,9 @@ export default function BrowseJellyfinCommand() {
                 content={cover ? { source: cover } : { source: isBoxSets ? Icon.Folder : Icon.FilmStrip }}
                 actions={
                   <ActionPanel>
-                    {isBoxSets ? (
-                      <Action
-                        title="Open Collections"
-                        icon={Icon.Folder}
-                        onAction={() => setSelectedView(VIEW_COLLECTIONS)}
-                      />
-                    ) : (
-                      <Action.Push
-                        title={`Browse ${lib.Name}`}
-                        icon={Icon.AppWindowGrid2x2}
-                        target={<LibraryView library={lib} />}
-                      />
-                    )}
                     <Action
-                      title={`Switch Dropdown to ${lib.Name}`}
-                      icon={Icon.List}
+                      title={isBoxSets ? "Open Collections" : `Browse ${lib.Name}`}
+                      icon={isBoxSets ? Icon.Folder : Icon.AppWindowGrid2x2}
                       onAction={() => setSelectedView(isBoxSets ? VIEW_COLLECTIONS : lib.Id)}
                     />
                     <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(lib.Id)} />
@@ -335,20 +298,8 @@ export default function BrowseJellyfinCommand() {
         <>
           {libraryItems.length > 0 ? (
             <Grid.Section
-              title={
-                isCollectionsView
-                  ? "Collections"
-                  : isDirectorsView
-                    ? "Directors"
-                    : activeSummary.length > 0
-                      ? activeSummary.join(" · ")
-                      : (selectedLibrary?.Name ?? "Library")
-              }
-              subtitle={
-                isCollectionsView || isDirectorsView
-                  ? `${libraryItems.length}`
-                  : `${libraryItems.length} · ${SORT_LABELS[sort]}`
-              }
+              title={isLibraryView ? activeSummary.join(" · ") || libraryName : overviewTitle}
+              subtitle={isLibraryView ? `${libraryItems.length} · ${SORT_LABELS[sort]}` : String(libraryItems.length)}
             >
               {libraryItems.map((item) => (
                 <MediaGridItem
@@ -364,12 +315,10 @@ export default function BrowseJellyfinCommand() {
 
           {!isLoading && libraryItems.length === 0 ? (
             <Grid.EmptyView
-              icon={isLibraryView && hasActiveFilters(currentFilters) ? Icon.Filter : Icon.FilmStrip}
-              title={isLibraryView && hasActiveFilters(currentFilters) ? "No Matching Items" : "Nothing Here Yet"}
+              icon={hasFilters ? Icon.Filter : Icon.FilmStrip}
+              title={hasFilters ? "No Matching Items" : "Nothing Here Yet"}
               description={
-                isLibraryView && hasActiveFilters(currentFilters)
-                  ? `No items matched: ${activeSummary.join(" · ")}`
-                  : "No items found in this view."
+                hasFilters ? `No items matched: ${activeSummary.join(" · ")}` : "No items found in this view."
               }
               actions={
                 <ActionPanel>
