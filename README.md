@@ -9,6 +9,7 @@ A lightweight Raycast extension for browsing a personal Jellyfin server and laun
 
 ## Actions
 
+- **Hide from Continue Watching** (`⌘⌫`) hides a movie or episode in Raycast until its playback position changes. Jellyfin progress, watch history, and Next Up stay unchanged. Choose **Undo** in the toast to bring back that item or **Restore Hidden Items** in the action panel to bring back all hidden items.
 - **Browse Jellyfin** (`⌘B`) opens your libraries from Continue Watching, even when the queue is empty.
 - **Resume in IINA** / **Play in IINA** (`iina://weblink?url=...` using direct-play `static=true` stream)
 - **Open in Jellyfin** (opens item details in your browser)

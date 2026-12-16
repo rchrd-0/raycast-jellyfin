@@ -5,13 +5,20 @@ import {
   Icon,
   LaunchType,
   Toast,
+  getPreferenceValues,
   launchCommand,
   openExtensionPreferences,
   showToast,
 } from "@raycast/api";
-import { useCachedPromise } from "@raycast/utils";
+import { useCachedPromise, useCachedState } from "@raycast/utils";
 import { MediaGridItem } from "./components/MediaGridItem";
 import { getContinueWatching, getNextUp } from "./lib/jellyfin";
+import type { JellyfinItem } from "./lib/types";
+
+function playbackPosition(item: JellyfinItem) {
+  const ticks = item.UserData?.PlaybackPositionTicks;
+  return ticks ? String(ticks) : `${item.UserData?.PlayedPercentage ?? 0}%`;
+}
 
 async function browseJellyfin() {
   try {
@@ -35,12 +42,50 @@ const browseAction = (
 );
 
 export default function ContinueWatchingCommand() {
-  const resume = useCachedPromise(getContinueWatching, [24], { keepPreviousData: true });
+  const { baseUrl, userId } = getPreferenceValues<ExtensionPreferences>();
+  const [hidden, setHidden] = useCachedState<Record<string, string>>(
+    `hidden-resume:${baseUrl.replace(/\/+$/, "")}:${userId}`,
+    {}
+  );
+
+  function restore(ids: string[]) {
+    setHidden((previous) => {
+      const updated = { ...previous };
+      for (const id of ids) delete updated[id];
+      return updated;
+    });
+  }
+
+  async function hide(item: JellyfinItem) {
+    setHidden((previous) => ({ ...previous, [item.Id]: playbackPosition(item) }));
+    await showToast({
+      style: Toast.Style.Success,
+      title: "Hidden from Continue Watching",
+      message: item.Name,
+      primaryAction: {
+        title: "Undo",
+        onAction: (toast) => {
+          restore([item.Id]);
+          return toast.hide();
+        },
+      },
+    });
+  }
+
+  const resume = useCachedPromise(getContinueWatching, [24], {
+    keepPreviousData: true,
+    onData(items) {
+      // An item missing from this limited page may still be resumable.
+      const changed = items.filter((item) => item.Id in hidden && hidden[item.Id] !== playbackPosition(item));
+      if (changed.length) restore(changed.map((item) => item.Id));
+    },
+  });
   const next = useCachedPromise(getNextUp, [24], { keepPreviousData: true });
   const resumeItems = resume.data ?? [];
   const resumeIds = new Set(resumeItems.map((item) => item.Id));
+  const visibleResume = resumeItems.filter((item) => hidden[item.Id] !== playbackPosition(item));
   const sections = [
-    { title: "Continue Watching", items: resumeItems, request: resume },
+    { title: "Continue Watching", items: visibleResume, request: resume },
     { title: "Next Up", items: (next.data ?? []).filter((item) => !resumeIds.has(item.Id)), request: next },
   ];
   const loading = resume.isLoading || next.isLoading;
@@ -53,8 +98,21 @@ export default function ContinueWatchingCommand() {
   const retryActions = failed.map(({ title, request }) => (
     <Action key={title} title={`Retry ${title}`} icon={Icon.ArrowClockwise} onAction={request.revalidate} />
   ));
-  const extraActions = (
+  const restoreAction =
+    Object.keys(hidden).length > 0 ? (
+      <Action title="Restore Hidden Items" icon={Icon.Eye} onAction={() => setHidden({})} />
+    ) : null;
+  const extraActions = (item: JellyfinItem, canHide: boolean) => (
     <ActionPanel.Section>
+      {canHide && (
+        <Action
+          title="Hide from Continue Watching"
+          icon={Icon.EyeDisabled}
+          shortcut={{ modifiers: ["cmd"], key: "backspace" }}
+          onAction={() => hide(item)}
+        />
+      )}
+      {restoreAction}
       {retryActions}
       {browseAction}
     </ActionPanel.Section>
@@ -82,7 +140,7 @@ export default function ContinueWatchingCommand() {
                 item={item}
                 variant="landscape"
                 onMutate={refresh}
-                extraActionSections={extraActions}
+                extraActionSections={extraActions(item, request === resume)}
               />
             ))}
           </Grid.Section>
@@ -101,6 +159,7 @@ export default function ContinueWatchingCommand() {
                   <ActionPanel>
                     <Action title={`Retry ${title}`} icon={Icon.ArrowClockwise} onAction={request.revalidate} />
                     {browseAction}
+                    {restoreAction}
                   </ActionPanel>
                 }
               />
@@ -119,6 +178,7 @@ export default function ContinueWatchingCommand() {
               <ActionPanel>
                 {retryActions}
                 {browseAction}
+                {restoreAction}
                 <Action title="Open Extension Preferences" icon={Icon.Gear} onAction={openExtensionPreferences} />
               </ActionPanel>
             }
@@ -126,11 +186,16 @@ export default function ContinueWatchingCommand() {
         ) : (
           <Grid.EmptyView
             icon={Icon.FilmStrip}
-            title="All Caught Up"
-            description="Nothing in Continue Watching or Next Up right now."
+            title={resumeItems.length ? "All Items Hidden" : "All Caught Up"}
+            description={
+              resumeItems.length
+                ? "Choose Restore Hidden Items to show them again in Raycast."
+                : "Nothing in Continue Watching or Next Up right now."
+            }
             actions={
               <ActionPanel>
                 {browseAction}
+                {restoreAction}
                 <Action title="Refresh" icon={Icon.ArrowClockwise} onAction={refresh} />
               </ActionPanel>
             }
