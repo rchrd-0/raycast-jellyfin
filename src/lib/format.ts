@@ -26,6 +26,7 @@ export function formatEpisodeCode(season?: number, episode?: number): string | u
 
 export function formatProgressSubtitle(item: JellyfinItem): string | undefined {
   const parts: string[] = [];
+  if ((item.Type === "Movie" || item.Type === "Episode") && item.UserData?.Played) parts.push("✓");
 
   if (item.Type === "Episode") {
     const code = formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber);
@@ -64,6 +65,7 @@ export function formatEpisodeTitle(item: JellyfinItem): string {
 
 export function formatYearAndRating(item: JellyfinItem): string | undefined {
   const parts: string[] = [];
+  if ((item.Type === "Movie" || item.Type === "Episode") && item.UserData?.Played) parts.push("✓");
   if (item.ProductionYear) parts.push(String(item.ProductionYear));
   if (item.CommunityRating) parts.push(`★ ${item.CommunityRating.toFixed(1)}`);
   if (item.Type === "BoxSet" && item.ChildCount != null) {

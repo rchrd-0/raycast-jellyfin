@@ -1,7 +1,19 @@
-import { Action, ActionPanel, Grid, Icon, Keyboard, openExtensionPreferences } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  Grid,
+  Icon,
+  Keyboard,
+  openExtensionPreferences,
+  showToast,
+  Toast,
+  useNavigation,
+} from "@raycast/api";
 import { useCachedPromise, useCachedState } from "@raycast/utils";
 import { useState } from "react";
 import { LibraryFilterSection } from "./components/LibraryFilterActions";
+import { ItemDetailView } from "./components/ItemDetailView";
+import { DirectorView } from "./components/DirectorView";
 import { MediaGridItem } from "./components/MediaGridItem";
 import {
   DEFAULT_LIBRARY_FILTERS,
@@ -21,7 +33,7 @@ import {
   searchDirectors,
   searchItems,
 } from "./lib/jellyfin";
-import type { JellyfinItem, LibraryFilters, LibrarySortOption } from "./lib/types";
+import type { JellyfinItem, JellyfinItemsResponse, LibraryFilters, LibrarySortOption } from "./lib/types";
 
 const VIEW_ALL_LIBRARIES = "__all_libraries__";
 const VIEW_COLLECTIONS = "__collections__";
@@ -60,7 +72,42 @@ async function searchAll(term: string): Promise<{ items: JellyfinItem[]; directo
   return { items, directors };
 }
 
+const PAGE_SIZE = 150;
+
+async function fetchBrowsePage(
+  viewId: string,
+  sort: LibrarySortOption,
+  filters: LibraryFilters,
+  availableYears: number[] | undefined,
+  seen: string[]
+) {
+  const pageSize = viewId === VIEW_DIRECTORS ? 1000 : PAGE_SIZE;
+  const random = sort === "random" && viewId !== VIEW_COLLECTIONS && viewId !== VIEW_DIRECTORS;
+  // Jellyfin reshuffles on every random request. Draw enough to skip all previous picks.
+  const result =
+    viewId === VIEW_COLLECTIONS
+      ? await getCollections(PAGE_SIZE, seen.length)
+      : viewId === VIEW_DIRECTORS
+        ? await getDirectors(pageSize, seen.length)
+        : await getLibraryItems(viewId, {
+            sort,
+            filters,
+            availableYears,
+            startIndex: random ? 0 : seen.length,
+            limit: random ? seen.length + PAGE_SIZE : PAGE_SIZE,
+          });
+  const ids = new Set(seen);
+  const items = result.Items.filter((item) => !ids.has(item.Id)).slice(0, pageSize);
+  const cursor = [...seen, ...items.map((item) => item.Id)];
+  return {
+    data: [{ ...result, Items: items }],
+    cursor,
+    hasMore: items.length > 0 && cursor.length < result.TotalRecordCount,
+  };
+}
+
 export default function BrowseJellyfinCommand() {
+  const { push } = useNavigation();
   const [selectedView, setSelectedView] = useCachedState<string>("browse-selected-view", VIEW_ALL_LIBRARIES);
   const [searchText, setSearchText] = useState<string>("");
   const [sort, setSort] = useCachedState<LibrarySortOption>("browse-sort", "recently-added");
@@ -99,7 +146,6 @@ export default function BrowseJellyfinCommand() {
 
   const { data: filterOptions } = useCachedPromise(getLibraryFilterOptions, [selectedView], {
     execute: isLibraryView && !isSearching,
-    keepPreviousData: true,
   });
 
   const availableGenres = filterOptions?.Genres ?? [];
@@ -107,30 +153,21 @@ export default function BrowseJellyfinCommand() {
   const filtersKey = serializeLibraryFilters(currentFilters);
 
   const {
-    data: libraryItems = [],
+    data: pages = [],
     isLoading: isLoadingItems,
     error: itemsError,
     revalidate: revalidateItems,
+    pagination,
   } = useCachedPromise(
-    async (viewId: string, sortOption: LibrarySortOption, _filtersKey: string) => {
-      if (viewId === VIEW_COLLECTIONS) {
-        return getCollections();
-      }
-      if (viewId === VIEW_DIRECTORS) {
-        return getDirectors();
-      }
-      return getLibraryItems(viewId, {
-        sort: sortOption,
-        filters: currentFilters,
-        availableYears,
-      });
-    },
-    [selectedView, sort, filtersKey],
-    {
-      execute: !isSearching && !isAllLibrariesView,
-      keepPreviousData: true,
-    }
+    (viewId: string, sortOption: LibrarySortOption, _filtersKey: string, years?: number[]) =>
+      ({ cursor = [] }: { cursor?: string[] }) =>
+        fetchBrowsePage(viewId, sortOption, currentFilters, years, cursor),
+    [selectedView, sort, filtersKey, currentFilters.decade ? availableYears : undefined],
+    { execute: !isSearching && !isAllLibrariesView }
   );
+  const libraryItems = pages.flatMap((page: JellyfinItemsResponse) => page.Items);
+  const total = pages.at(-1)?.TotalRecordCount ?? libraryItems.length;
+  const count = total > libraryItems.length ? `${libraryItems.length} of ${total}` : String(libraryItems.length);
 
   const {
     data: searchData,
@@ -142,7 +179,7 @@ export default function BrowseJellyfinCommand() {
     keepPreviousData: true,
   });
 
-  const error = librariesError || (isSearching ? searchError : itemsError);
+  const error = librariesError || (isSearching ? searchError : !isAllLibrariesView && itemsError);
   const isLoading = isLoadingLibraries || (isSearching ? isLoadingSearch : !isAllLibrariesView && isLoadingItems);
 
   const revalidateCurrent = () => {
@@ -164,6 +201,50 @@ export default function BrowseJellyfinCommand() {
     : `Jellyfin ${overviewTitle}`;
   const navigationTitle = isSearching ? `Search: ${trimmedSearch}` : viewTitle;
 
+  async function surpriseMe() {
+    const toast = await showToast({ style: Toast.Style.Animated, title: "Picking a movie…" });
+    try {
+      const result = await getLibraryItems(selectedView, {
+        sort: "random",
+        limit: 1,
+        includeItemTypes: "Movie",
+        filters: currentFilters,
+        availableYears,
+      });
+      const movie = result.Items[0];
+      if (movie?.Type !== "Movie") {
+        toast.style = Toast.Style.Failure;
+        toast.title = "No matching movies";
+        return;
+      }
+      await toast.hide();
+      push(
+        <ItemDetailView
+          item={movie}
+          onMutate={revalidateItems}
+          onOpenDirector={(director) => push(<DirectorView director={director} />)}
+        />
+      );
+    } catch (pickError) {
+      toast.style = Toast.Style.Failure;
+      toast.title = "Could not pick a movie";
+      toast.message = pickError instanceof Error ? pickError.message : String(pickError);
+    }
+  }
+
+  const backAction =
+    !isAllLibrariesView || isSearching ? (
+      <Action
+        title="Back to All Libraries"
+        icon={Icon.AppWindowGrid2x2}
+        shortcut={{ modifiers: ["cmd"], key: "[" }}
+        onAction={() => {
+          setSearchText("");
+          setSelectedView(VIEW_ALL_LIBRARIES);
+        }}
+      />
+    ) : null;
+
   const filterSection = isLibraryView ? (
     <LibraryFilterSection
       libraryName={libraryName}
@@ -177,6 +258,21 @@ export default function BrowseJellyfinCommand() {
     />
   ) : undefined;
 
+  const browseActions = (
+    <>
+      <ActionPanel.Section title="Browse">
+        {backAction}
+        {pagination?.hasMore && libraryItems.length < total && !isLoadingItems ? (
+          <Action title="Load More" icon={Icon.Plus} onAction={pagination.onLoadMore} />
+        ) : null}
+        {isLibraryView && selectedLibrary?.CollectionType !== "tvshows" && !currentFilters.seriesStatus ? (
+          <Action title="Surprise Me" icon={Icon.Shuffle} onAction={surpriseMe} />
+        ) : null}
+      </ActionPanel.Section>
+      {filterSection}
+    </>
+  );
+
   return (
     <Grid
       columns={isAllLibrariesView && !isSearching ? 3 : 5}
@@ -186,7 +282,8 @@ export default function BrowseJellyfinCommand() {
       throttle
       isLoading={isLoading}
       navigationTitle={navigationTitle}
-      searchBarPlaceholder="Search movies, TV shows, directors, collections..."
+      searchText={searchText}
+      searchBarPlaceholder="Search all of Jellyfin…"
       onSearchTextChange={setSearchText}
       searchBarAccessory={
         <Grid.Dropdown
@@ -222,6 +319,7 @@ export default function BrowseJellyfinCommand() {
           actions={
             <ActionPanel>
               <Action title="Retry" icon={Icon.ArrowClockwise} onAction={revalidateCurrent} />
+              {backAction}
               <Action title="Open Extension Preferences" icon={Icon.Gear} onAction={openExtensionPreferences} />
             </ActionPanel>
           }
@@ -245,6 +343,7 @@ export default function BrowseJellyfinCommand() {
                   item={item}
                   variant={landscape ? "landscape" : "poster"}
                   onMutate={revalidateSearch}
+                  extraActionSections={<ActionPanel.Section>{backAction}</ActionPanel.Section>}
                 />
               ))}
             </Grid.Section>
@@ -254,6 +353,7 @@ export default function BrowseJellyfinCommand() {
             <Grid.EmptyView
               icon={Icon.MagnifyingGlass}
               title="No Results"
+              actions={<ActionPanel>{backAction}</ActionPanel>}
               description={`Nothing in Jellyfin matched "${trimmedSearch}".`}
             />
           ) : null}
@@ -299,7 +399,7 @@ export default function BrowseJellyfinCommand() {
           {libraryItems.length > 0 ? (
             <Grid.Section
               title={isLibraryView ? activeSummary.join(" · ") || libraryName : overviewTitle}
-              subtitle={isLibraryView ? `${libraryItems.length} · ${SORT_LABELS[sort]}` : String(libraryItems.length)}
+              subtitle={isLibraryView ? `${count} · ${SORT_LABELS[sort]}` : count}
             >
               {libraryItems.map((item) => (
                 <MediaGridItem
@@ -307,7 +407,7 @@ export default function BrowseJellyfinCommand() {
                   item={item}
                   variant="poster"
                   onMutate={revalidateItems}
-                  extraActionSections={filterSection}
+                  extraActionSections={browseActions}
                 />
               ))}
             </Grid.Section>
@@ -322,6 +422,7 @@ export default function BrowseJellyfinCommand() {
               }
               actions={
                 <ActionPanel>
+                  {backAction}
                   {filterSection}
                   <ActionPanel.Section title="Actions">
                     <Action

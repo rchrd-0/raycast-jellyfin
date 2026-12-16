@@ -5,7 +5,7 @@ import { formatYearAndRating } from "../lib/format";
 import { getDirectedItems, getPosterImageUrl, getWebUrl } from "../lib/jellyfin";
 import type { JellyfinPerson, LibrarySortOption } from "../lib/types";
 import { ItemDetailView } from "./ItemDetailView";
-import { PlayActions } from "./PlayActions";
+import { FavoriteAction, PlayActions } from "./PlayActions";
 import { SeasonsGridView, SeriesView } from "./SeriesView";
 
 interface DirectorViewProps {
@@ -100,6 +100,7 @@ export function DirectorView({ director }: DirectorViewProps) {
                           }
                         />
                         <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
+                        <FavoriteAction item={item} onMutate={revalidate} />
                       </ActionPanel.Section>
                       <ActionPanel.Section title="Actions">
                         <Action

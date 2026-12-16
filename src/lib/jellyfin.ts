@@ -262,19 +262,20 @@ export async function getLibraryItems(
   options: {
     sort?: LibrarySortOption;
     limit?: number;
+    startIndex?: number;
     includeItemTypes?: string;
     filters?: LibraryFilters;
     availableYears?: number[];
   } = {},
   configOverride?: JellyfinConfig
-): Promise<JellyfinItem[]> {
+): Promise<JellyfinItemsResponse> {
   const config = configOverride ?? getJellyfinConfig();
   const { SortBy, SortOrder } = getSortParams(options.sort ?? "recently-added");
   const filters = options.filters;
   const jellyfinFilter = filters ? watchStatusToJellyfinFilter(filters.status) : undefined;
   const years = filters?.decade ? decadeToYears(filters.decade, options.availableYears) : undefined;
 
-  const data = await jellyfinFetch<JellyfinItemsResponse>(
+  return jellyfinFetch<JellyfinItemsResponse>(
     `/Users/${encodeURIComponent(config.userId)}/Items`,
     {
       params: {
@@ -282,6 +283,7 @@ export async function getLibraryItems(
         SortBy,
         SortOrder,
         Limit: options.limit ?? 150,
+        StartIndex: options.startIndex,
         IncludeItemTypes: options.includeItemTypes,
         Filters: jellyfinFilter,
         Genres: filters && filters.genres.length > 0 ? filters.genres.join("|") : undefined,
@@ -294,13 +296,15 @@ export async function getLibraryItems(
     },
     config
   );
-
-  return data.Items || [];
 }
 
-export async function getCollections(limit = 150, configOverride?: JellyfinConfig): Promise<JellyfinItem[]> {
+export async function getCollections(
+  limit = 150,
+  startIndex = 0,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItemsResponse> {
   const config = configOverride ?? getJellyfinConfig();
-  const data = await jellyfinFetch<JellyfinItemsResponse>(
+  return jellyfinFetch<JellyfinItemsResponse>(
     `/Users/${encodeURIComponent(config.userId)}/Items`,
     {
       params: {
@@ -309,12 +313,12 @@ export async function getCollections(limit = 150, configOverride?: JellyfinConfi
         SortBy: "SortName",
         SortOrder: "Ascending",
         Limit: limit,
+        StartIndex: startIndex,
         Fields: BASE_FIELDS,
       },
     },
     config
   );
-  return data.Items || [];
 }
 
 export async function getCollectionItems(
@@ -397,9 +401,13 @@ export async function getEpisodes(
   return data.Items || [];
 }
 
-export async function getDirectors(limit = 1000, configOverride?: JellyfinConfig): Promise<JellyfinItem[]> {
+export async function getDirectors(
+  limit = 1000,
+  startIndex = 0,
+  configOverride?: JellyfinConfig
+): Promise<JellyfinItemsResponse> {
   const config = configOverride ?? getJellyfinConfig();
-  const data = await jellyfinFetch<JellyfinItemsResponse>(
+  return jellyfinFetch<JellyfinItemsResponse>(
     `/Persons`,
     {
       params: {
@@ -408,11 +416,11 @@ export async function getDirectors(limit = 1000, configOverride?: JellyfinConfig
         SortBy: "SortName",
         SortOrder: "Ascending",
         Limit: limit,
+        StartIndex: startIndex,
       },
     },
     config
   );
-  return data.Items || [];
 }
 
 export async function searchDirectors(
@@ -491,6 +499,14 @@ export async function setPlayedState(itemId: string, played: boolean, configOver
   await jellyfinFetch<void>(
     `/Users/${encodeURIComponent(config.userId)}/PlayedItems/${encodeURIComponent(itemId)}`,
     { method: played ? "POST" : "DELETE" },
+    config
+  );
+}
+
+export async function setFavoriteState(itemId: string, favorite: boolean, config = getJellyfinConfig()): Promise<void> {
+  await jellyfinFetch<void>(
+    `/UserFavoriteItems/${encodeURIComponent(itemId)}`,
+    { method: favorite ? "POST" : "DELETE", params: { userId: config.userId } },
     config
   );
 }

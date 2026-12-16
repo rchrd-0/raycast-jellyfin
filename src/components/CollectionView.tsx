@@ -5,7 +5,7 @@ import { getCollectionItems, getPosterImageUrl, getWebUrl } from "../lib/jellyfi
 import type { JellyfinItem, JellyfinPerson } from "../lib/types";
 import { DirectorView } from "./DirectorView";
 import { ItemDetailView } from "./ItemDetailView";
-import { PlayActions } from "./PlayActions";
+import { FavoriteAction, PlayActions } from "./PlayActions";
 import { SeasonsGridView, SeriesView } from "./SeriesView";
 
 interface CollectionViewProps {
@@ -63,6 +63,7 @@ export function CollectionView({ collection }: CollectionViewProps) {
                     }
                   />
                   <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
+                  <FavoriteAction item={item} onMutate={revalidate} />
                   <Action
                     title="Refresh"
                     icon={Icon.ArrowClockwise}

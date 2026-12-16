@@ -6,7 +6,7 @@ import type { JellyfinItem, JellyfinPerson } from "../lib/types";
 import { CollectionView } from "./CollectionView";
 import { DirectorView } from "./DirectorView";
 import { ItemDetailView } from "./ItemDetailView";
-import { PlayActions } from "./PlayActions";
+import { FavoriteAction, PlayActions } from "./PlayActions";
 import { SeasonsGridView, SeriesView } from "./SeriesView";
 
 interface MediaGridItemProps {
@@ -83,6 +83,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
                 }
               />
               <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
+              <FavoriteAction item={item} onMutate={onMutate} />
             </ActionPanel.Section>
             {refreshSection}
             {extraActionSections}
@@ -108,6 +109,7 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
                 target={<CollectionView collection={item} />}
               />
               <Action.OpenInBrowser title="Open in Jellyfin" url={getWebUrl(item.Id)} />
+              <FavoriteAction item={item} onMutate={onMutate} />
             </ActionPanel.Section>
             {refreshSection}
             {extraActionSections}
@@ -123,7 +125,9 @@ export function MediaGridItem({ item, variant = "poster", onMutate, extraActionS
     variant === "landscape"
       ? formatProgressSubtitle(item)
       : item.Type === "Episode"
-        ? [item.SeriesName, formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber)].filter(Boolean).join(" · ")
+        ? [item.UserData?.Played && "✓", item.SeriesName, formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber)]
+            .filter(Boolean)
+            .join(" · ")
         : formatYearAndRating(item);
 
   const keywords = [

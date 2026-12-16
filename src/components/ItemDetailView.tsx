@@ -20,8 +20,11 @@ interface ItemDetailViewProps {
 }
 
 export function ItemDetailView({ item, onMutate, extraNavigationActions, onOpenDirector }: ItemDetailViewProps) {
-  const { data: fullItem = item, isLoading } = useCachedPromise(getItemById, [item.Id], {
-    execute: !item.People,
+  const {
+    data: fullItem = item,
+    isLoading,
+    revalidate,
+  } = useCachedPromise(getItemById, [item.Id], {
     initialData: item,
     keepPreviousData: true,
   });
@@ -152,7 +155,10 @@ export function ItemDetailView({ item, onMutate, extraNavigationActions, onOpenD
       actions={
         <PlayActions
           item={displayItem}
-          onMutate={onMutate}
+          onMutate={() => {
+            revalidate();
+            onMutate?.();
+          }}
           extraNavigationActions={
             extraNavigationActions || directorActions ? (
               <>

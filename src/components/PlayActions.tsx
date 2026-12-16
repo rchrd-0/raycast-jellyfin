@@ -2,7 +2,7 @@ import { Action, ActionPanel, Icon, Keyboard, Toast, open, showToast } from "@ra
 import type { ReactNode } from "react";
 import { getJellyfinConfig } from "../lib/config";
 import { formatDisplayTitle, formatMediaSourceLabel } from "../lib/format";
-import { getIinaUrl, getStreamUrl, getWebUrl, setPlayedState } from "../lib/jellyfin";
+import { getIinaUrl, getStreamUrl, getWebUrl, setFavoriteState, setPlayedState } from "../lib/jellyfin";
 import type { JellyfinItem } from "../lib/types";
 
 interface PlayActionsProps {
@@ -27,6 +27,44 @@ async function openInIina(item: JellyfinItem, mediaSourceId?: string) {
       title: "Failed to open in IINA",
       message: error instanceof Error ? error.message : "Make sure IINA is installed",
     });
+  }
+}
+
+export function FavoriteAction({ item, onMutate }: Pick<PlayActionsProps, "item" | "onMutate">) {
+  const favorite = Boolean(item.UserData?.IsFavorite);
+  return (
+    <Action
+      title={favorite ? "Remove from Favorites" : "Add to Favorites"}
+      icon={favorite ? Icon.HeartDisabled : Icon.Heart}
+      onAction={() => updateLibraryState(item, "favorite", onMutate)}
+    />
+  );
+}
+
+async function updateLibraryState(item: JellyfinItem, field: "favorite" | "played", onMutate?: () => void) {
+  const favorite = field === "favorite";
+  const next = !(favorite ? item.UserData?.IsFavorite : item.UserData?.Played);
+  const toast = await showToast({
+    style: Toast.Style.Animated,
+    title: favorite ? "Updating favorites…" : "Updating watch state…",
+  });
+  try {
+    const update = favorite ? setFavoriteState : setPlayedState;
+    await update(item.Id, next);
+    toast.style = Toast.Style.Success;
+    toast.title = favorite
+      ? next
+        ? "Added to Favorites"
+        : "Removed from Favorites"
+      : next
+        ? "Marked as Watched"
+        : "Marked as Unwatched";
+    toast.message = item.Name;
+    onMutate?.();
+  } catch (error) {
+    toast.style = Toast.Style.Failure;
+    toast.title = favorite ? "Failed to update favorites" : "Failed to update watch state";
+    toast.message = error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -57,25 +95,6 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraActio
       : config.defaultAction === "copy"
         ? [copyAction, iinaAction, browserAction]
         : [iinaAction, browserAction, copyAction];
-
-  async function handleTogglePlayed() {
-    const nextState = !isPlayed;
-    const toast = await showToast({
-      style: Toast.Style.Animated,
-      title: nextState ? "Marking as watched..." : "Marking as unwatched...",
-    });
-    try {
-      await setPlayedState(item.Id, nextState);
-      toast.style = Toast.Style.Success;
-      toast.title = nextState ? "Marked as Watched" : "Marked as Unwatched";
-      toast.message = item.Name;
-      onMutate?.();
-    } catch (error) {
-      toast.style = Toast.Style.Failure;
-      toast.title = "Failed to update watch state";
-      toast.message = error instanceof Error ? error.message : String(error);
-    }
-  }
 
   return (
     <ActionPanel>
@@ -115,8 +134,9 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraActio
           title={isPlayed ? "Mark as Unwatched" : "Mark as Watched"}
           icon={isPlayed ? Icon.Circle : Icon.CheckCircle}
           shortcut={{ modifiers: ["cmd", "shift"], key: "w" }}
-          onAction={handleTogglePlayed}
+          onAction={() => updateLibraryState(item, "played", onMutate)}
         />
+        <FavoriteAction item={item} onMutate={onMutate} />
         <Action.CopyToClipboard title="Copy Jellyfin Web URL" icon={Icon.Globe} content={webUrl} />
         {onMutate ? (
           <Action
