@@ -1,7 +1,15 @@
-import { Action, ActionPanel, Icon, Keyboard, Toast, open, showToast } from "@raycast/api";
+import { Action, ActionPanel, Icon, Keyboard, List, Toast, open, showToast, useNavigation } from "@raycast/api";
 import type { ReactNode } from "react";
 import { getJellyfinConfig } from "../lib/config";
-import { formatDisplayTitle, formatMediaSourceLabel, isInProgress } from "../lib/format";
+import {
+  formatBitrate,
+  formatDisplayTitle,
+  formatFileSize,
+  formatMediaSourceSpecs,
+  formatMediaSourceVersionLabel,
+  getMediaSourceVersionName,
+  isInProgress,
+} from "../lib/format";
 import { getIinaUrl, getStreamUrl, getWebUrl, setFavoriteState, setPlayedState } from "../lib/jellyfin";
 import type { JellyfinItem } from "../lib/types";
 
@@ -12,22 +20,79 @@ interface PlayActionsProps {
   extraActionSections?: ReactNode;
 }
 
-async function openInIina(item: JellyfinItem, mediaSourceId?: string) {
+async function openInIina(item: JellyfinItem, mediaSourceId?: string): Promise<boolean> {
   try {
     const iinaUrl = getIinaUrl(item.Id, mediaSourceId);
+    const source = mediaSourceId ? item.MediaSources?.find((s) => s.Id === mediaSourceId) : undefined;
+    const versionName = source ? getMediaSourceVersionName(source, item.Name) : undefined;
+    const title = formatDisplayTitle(item);
     await open(iinaUrl);
     await showToast({
       style: Toast.Style.Success,
       title: "Opening in IINA",
-      message: formatDisplayTitle(item),
+      message: versionName ? `${title} · ${versionName}` : title,
     });
+    return true;
   } catch (error) {
     await showToast({
       style: Toast.Style.Failure,
       title: "Failed to open in IINA",
       message: error instanceof Error ? error.message : "Make sure IINA is installed",
     });
+    return false;
   }
+}
+
+function VersionPickerView({ item }: { item: JellyfinItem }) {
+  const { pop } = useNavigation();
+  const mediaSources = item.MediaSources ?? [];
+  const displayTitle = formatDisplayTitle(item);
+  const playTitle = isInProgress(item) ? "Resume in IINA" : "Play in IINA";
+
+  return (
+    <List navigationTitle={`Select Version — ${displayTitle}`} searchBarPlaceholder="Filter versions...">
+      <List.Section title={displayTitle} subtitle={`${mediaSources.length} versions`}>
+        {mediaSources.map((source, idx) => {
+          const versionName = getMediaSourceVersionName(source, item.Name) || `Version ${idx + 1}`;
+          const specs = formatMediaSourceSpecs(source);
+          const bitrate = formatBitrate(source.Bitrate);
+          const size = formatFileSize(source.Size);
+          const accessories: List.Item.Accessory[] = [];
+          if (bitrate) accessories.push({ text: bitrate });
+          if (size) accessories.push({ text: size });
+
+          return (
+            <List.Item
+              key={source.Id}
+              icon={Icon.FilmStrip}
+              title={versionName}
+              subtitle={specs}
+              accessories={accessories}
+              actions={
+                <ActionPanel>
+                  <Action
+                    title={playTitle}
+                    icon={Icon.Play}
+                    onAction={async () => {
+                      const opened = await openInIina(item, source.Id);
+                      if (opened) pop();
+                    }}
+                  />
+                  <Action.CopyToClipboard
+                    title="Copy Stream URL"
+                    icon={Icon.Link}
+                    content={getStreamUrl(item.Id, source.Id)}
+                    shortcut={Keyboard.Shortcut.Common.Copy}
+                  />
+                  <Action.OpenInBrowser title="Open in Jellyfin" icon={Icon.Globe} url={getWebUrl(item.Id)} />
+                </ActionPanel>
+              }
+            />
+          );
+        })}
+      </List.Section>
+    </List>
+  );
 }
 
 export function FavoriteAction({ item, onMutate }: Pick<PlayActionsProps, "item" | "onMutate">) {
@@ -76,14 +141,13 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraActio
   const webUrl = getWebUrl(item.Id);
   const mediaSources = item.MediaSources ?? [];
 
-  const iinaAction = (
-    <Action
-      key="iina"
-      title={isInProgress(item) ? "Resume in IINA" : "Play in IINA"}
-      icon={Icon.Play}
-      onAction={() => openInIina(item)}
-    />
-  );
+  const iinaTitle = isInProgress(item) ? "Resume in IINA" : "Play in IINA";
+  const iinaAction =
+    mediaSources.length > 1 ? (
+      <Action.Push key="iina" title={iinaTitle} icon={Icon.Play} target={<VersionPickerView item={item} />} />
+    ) : (
+      <Action key="iina" title={iinaTitle} icon={Icon.Play} onAction={() => openInIina(item)} />
+    );
 
   const browserAction = <Action.OpenInBrowser key="browser" title="Open in Jellyfin" icon={Icon.Globe} url={webUrl} />;
 
@@ -113,7 +177,7 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraActio
             {mediaSources.map((source) => (
               <Action
                 key={source.Id}
-                title={formatMediaSourceLabel(source)}
+                title={formatMediaSourceVersionLabel(source, item.Name)}
                 icon={Icon.Play}
                 onAction={() => openInIina(item, source.Id)}
               />
@@ -125,7 +189,7 @@ export function PlayActions({ item, onMutate, extraNavigationActions, extraActio
             {mediaSources.map((source) => (
               <Action.CopyToClipboard
                 key={source.Id}
-                title={formatMediaSourceLabel(source)}
+                title={formatMediaSourceVersionLabel(source, item.Name)}
                 content={getStreamUrl(item.Id, source.Id)}
               />
             ))}

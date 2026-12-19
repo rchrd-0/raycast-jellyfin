@@ -6,7 +6,9 @@ import {
   formatDisplayTitle,
   formatEpisodeCode,
   formatMediaSourceLabel,
+  formatMediaSourceSpecs,
   formatRuntime,
+  getMediaSourceVersionName,
   getProgressPercentage,
   isInProgress,
 } from "../lib/format";
@@ -162,13 +164,21 @@ export function ItemDetailView({ item, onMutate, extraNavigationActions, onOpenD
             </Detail.Metadata.TagList>
           ) : null}
           {mediaSources.length > 0 ? <Detail.Metadata.Separator /> : null}
-          {mediaSources.map((source, idx) => (
-            <Detail.Metadata.Label
-              key={source.Id}
-              title={mediaSources.length > 1 ? `Stream ${idx + 1}` : "Stream"}
-              text={formatMediaSourceLabel(source)}
-            />
-          ))}
+          {mediaSources.map((source, idx) => {
+            const versionName =
+              mediaSources.length > 1 ? getMediaSourceVersionName(source, displayItem.Name) : undefined;
+            return (
+              <Detail.Metadata.Label
+                key={source.Id}
+                title={mediaSources.length > 1 ? versionName || `Version ${idx + 1}` : "Stream"}
+                text={
+                  mediaSources.length > 1
+                    ? formatMediaSourceSpecs(source) || "Direct Stream"
+                    : formatMediaSourceLabel(source)
+                }
+              />
+            );
+          })}
         </Detail.Metadata>
       }
       actions={

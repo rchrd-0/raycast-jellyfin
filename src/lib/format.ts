@@ -100,7 +100,21 @@ export function formatAirDate(isoDate?: string): string | undefined {
   return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
-export function formatMediaSourceLabel(source: JellyfinMediaSource): string {
+export function getMediaSourceVersionName(source: JellyfinMediaSource, itemName?: string): string | undefined {
+  const raw = source.Name?.trim();
+  if (!raw) return undefined;
+
+  if (itemName) {
+    const escaped = itemName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stripped = raw.replace(new RegExp(`^${escaped}(?:\\s*\\(\\d{4}\\))?\\s*-\\s*`, "i"), "").trim();
+    if (stripped && stripped !== raw) return stripped;
+    if (new RegExp(`^${escaped}(?:\\s*\\(\\d{4}\\))?$`, "i").test(raw)) return undefined;
+  }
+
+  return raw;
+}
+
+export function formatMediaSourceSpecs(source: JellyfinMediaSource): string | undefined {
   const streams = source.MediaStreams || [];
   const video = streams.find((s) => s.Type === "Video");
   const audio = streams.find((s) => s.Type === "Audio" && s.IsDefault) || streams.find((s) => s.Type === "Audio");
@@ -119,6 +133,31 @@ export function formatMediaSourceLabel(source: JellyfinMediaSource): string {
   }
   if (source.Container) parts.push(source.Container.toUpperCase());
 
-  if (parts.length > 0) return parts.join(" · ");
-  return source.Name || "Direct Stream";
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+export function formatFileSize(bytes?: number): string | undefined {
+  if (!bytes || bytes <= 0) return undefined;
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 1) return `${gb.toFixed(gb >= 10 ? 1 : 2)} GB`;
+  const mb = bytes / 1024 ** 2;
+  return `${Math.round(mb)} MB`;
+}
+
+export function formatBitrate(bps?: number): string | undefined {
+  if (!bps || bps <= 0) return undefined;
+  const mbps = bps / 1_000_000;
+  if (mbps >= 1) return `${mbps.toFixed(1)} Mbps`;
+  return `${Math.round(bps / 1_000)} kbps`;
+}
+
+export function formatMediaSourceLabel(source: JellyfinMediaSource): string {
+  return formatMediaSourceSpecs(source) || source.Name?.trim() || "Direct Stream";
+}
+
+export function formatMediaSourceVersionLabel(source: JellyfinMediaSource, itemName?: string): string {
+  const version = getMediaSourceVersionName(source, itemName);
+  const specs = formatMediaSourceSpecs(source);
+  if (version && specs) return `${version} — ${specs}`;
+  return version || specs || source.Name?.trim() || "Direct Stream";
 }
