@@ -161,3 +161,20 @@ export function formatMediaSourceVersionLabel(source: JellyfinMediaSource, itemN
   if (version && specs) return `${version} — ${specs}`;
   return version || specs || source.Name?.trim() || "Direct Stream";
 }
+
+export function formatPlaybackTitle(item: JellyfinItem, mediaSourceId?: string): string {
+  const sources = item.MediaSources ?? [];
+  const source = mediaSourceId ? sources.find((s) => s.Id === mediaSourceId) : undefined;
+  const versionName = source && sources.length > 1 ? getMediaSourceVersionName(source, item.Name) : undefined;
+
+  const base =
+    item.Type === "Episode"
+      ? [item.SeriesName, formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber), item.Name]
+          .filter(Boolean)
+          .join(" · ")
+      : item.ProductionYear
+        ? `${item.Name} (${item.ProductionYear})`
+        : item.Name;
+
+  return versionName ? `${base} · ${versionName}` : base;
+}

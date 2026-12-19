@@ -7,6 +7,7 @@ import {
   formatFileSize,
   formatMediaSourceSpecs,
   formatMediaSourceVersionLabel,
+  formatPlaybackTitle,
   getMediaSourceVersionName,
   isInProgress,
 } from "../lib/format";
@@ -23,14 +24,11 @@ interface PlayActionsProps {
 async function openInIina(item: JellyfinItem, mediaSourceId?: string): Promise<boolean> {
   try {
     const iinaUrl = getIinaUrl(item.Id, mediaSourceId);
-    const source = mediaSourceId ? item.MediaSources?.find((s) => s.Id === mediaSourceId) : undefined;
-    const versionName = source ? getMediaSourceVersionName(source, item.Name) : undefined;
-    const title = formatDisplayTitle(item);
     await open(iinaUrl);
     await showToast({
       style: Toast.Style.Success,
       title: "Opening in IINA",
-      message: versionName ? `${title} · ${versionName}` : title,
+      message: formatPlaybackTitle(item, mediaSourceId),
     });
     return true;
   } catch (error) {
