@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Color, Grid, Icon, Keyboard, List } from "@raycast/api";
+import { Action, ActionPanel, Color, Grid, Icon, Keyboard, List, openExtensionPreferences } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
 import { useState } from "react";
 import {
@@ -54,6 +54,7 @@ export function SeasonsGridView({
   const {
     data: seasons = [],
     isLoading,
+    error,
     revalidate,
   } = useCachedPromise(getSeasons, [seriesId], {
     keepPreviousData: true,
@@ -66,7 +67,7 @@ export function SeasonsGridView({
       fit={Grid.Fit.Fill}
       isLoading={isLoading}
       navigationTitle={`${seriesName} — Seasons`}
-      searchBarPlaceholder={`Filter ${seriesName} seasons...`}
+      searchBarPlaceholder={`Filter ${seriesName} seasons…`}
     >
       {seasons.map((season) => {
         const poster = getPosterImageUrl(season, 400);
@@ -110,6 +111,36 @@ export function SeasonsGridView({
           />
         );
       })}
+      {error && seasons.length === 0 ? (
+        <Grid.EmptyView
+          icon={Icon.ExclamationMark}
+          title="Could Not Load Seasons"
+          description={error.message}
+          actions={
+            <ActionPanel>
+              <Action title="Retry" icon={Icon.ArrowClockwise} onAction={revalidate} />
+              <Action title="Open Extension Preferences" icon={Icon.Gear} onAction={openExtensionPreferences} />
+            </ActionPanel>
+          }
+        />
+      ) : null}
+      {!error && !isLoading && seasons.length === 0 ? (
+        <Grid.EmptyView
+          icon={Icon.Video}
+          title="No Seasons Found"
+          description="No seasons were found for this series."
+          actions={
+            <ActionPanel>
+              <Action
+                title="Refresh"
+                icon={Icon.ArrowClockwise}
+                shortcut={Keyboard.Shortcut.Common.Refresh}
+                onAction={revalidate}
+              />
+            </ActionPanel>
+          }
+        />
+      ) : null}
     </Grid>
   );
 }
@@ -118,6 +149,7 @@ export function SeriesView({ seriesId, seriesName, initialSeasonId, onOpenDirect
   const {
     data: seasons = [],
     isLoading: isLoadingSeasons,
+    error: seasonsError,
     revalidate: revalidateSeasons,
   } = useCachedPromise(getSeasons, [seriesId], {
     keepPreviousData: true,
@@ -131,11 +163,14 @@ export function SeriesView({ seriesId, seriesName, initialSeasonId, onOpenDirect
   const {
     data: episodes = [],
     isLoading: isLoadingEpisodes,
+    error: episodesError,
     revalidate: revalidateEpisodes,
   } = useCachedPromise(getEpisodes, [seriesId, effectiveSeasonId], {
     execute: Boolean(effectiveSeasonId),
     keepPreviousData: true,
   });
+
+  const error = seasonsError || episodesError;
 
   const revalidateAll = () => {
     revalidateSeasons();
@@ -149,7 +184,7 @@ export function SeriesView({ seriesId, seriesName, initialSeasonId, onOpenDirect
       isShowingDetail
       isLoading={isLoadingSeasons || isLoadingEpisodes}
       navigationTitle={selectedSeason ? `${seriesName} — ${selectedSeason.Name}` : seriesName}
-      searchBarPlaceholder={`Filter ${seriesName} episodes...`}
+      searchBarPlaceholder={`Filter ${seriesName} episodes…`}
       searchBarAccessory={
         seasons.length > 0 ? (
           <List.Dropdown
@@ -249,8 +284,34 @@ export function SeriesView({ seriesId, seriesName, initialSeasonId, onOpenDirect
           />
         );
       })}
-      {!isLoadingSeasons && !isLoadingEpisodes && episodes.length === 0 ? (
-        <List.EmptyView title="No Episodes Found" description="Try picking another season from the dropdown." />
+      {error && episodes.length === 0 ? (
+        <List.EmptyView
+          icon={Icon.ExclamationMark}
+          title="Could Not Load Episodes"
+          description={error.message}
+          actions={
+            <ActionPanel>
+              <Action title="Retry" icon={Icon.ArrowClockwise} onAction={revalidateAll} />
+              <Action title="Open Extension Preferences" icon={Icon.Gear} onAction={openExtensionPreferences} />
+            </ActionPanel>
+          }
+        />
+      ) : null}
+      {!error && !isLoadingSeasons && !isLoadingEpisodes && episodes.length === 0 ? (
+        <List.EmptyView
+          title="No Episodes Found"
+          description="Try picking another season from the dropdown."
+          actions={
+            <ActionPanel>
+              <Action
+                title="Refresh"
+                icon={Icon.ArrowClockwise}
+                shortcut={Keyboard.Shortcut.Common.Refresh}
+                onAction={revalidateAll}
+              />
+            </ActionPanel>
+          }
+        />
       ) : null}
     </List>
   );

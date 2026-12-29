@@ -175,7 +175,7 @@ export function LibraryFilterSection({
   return (
     <ActionPanel.Section title="Filter & Sort">
       <Action.Push
-        title="Advanced Filters..."
+        title="Advanced Filters…"
         icon={Icon.Filter}
         shortcut={{ modifiers: ["cmd"], key: "f" }}
         target={

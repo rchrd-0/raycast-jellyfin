@@ -48,7 +48,7 @@ function VersionPickerView({ item }: { item: JellyfinItem }) {
   const playTitle = isInProgress(item) ? "Resume in IINA" : "Play in IINA";
 
   return (
-    <List navigationTitle={`Select Version — ${displayTitle}`} searchBarPlaceholder="Filter versions...">
+    <List navigationTitle={`Select Version — ${displayTitle}`} searchBarPlaceholder="Filter versions…">
       <List.Section title={displayTitle} subtitle={`${mediaSources.length} versions`}>
         {mediaSources.map((source, idx) => {
           const versionName = getMediaSourceVersionName(source, item.Name) || `Version ${idx + 1}`;

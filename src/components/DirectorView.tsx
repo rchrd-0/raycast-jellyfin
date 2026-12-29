@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Grid, Icon, Keyboard, useNavigation } from "@raycast/api";
+import { Action, ActionPanel, Grid, Icon, Keyboard, openExtensionPreferences, useNavigation } from "@raycast/api";
 import { useCachedPromise, useCachedState } from "@raycast/utils";
 import { SORT_LABELS } from "../lib/filters";
 import { getDirectedItems, getWebUrl } from "../lib/jellyfin";
@@ -16,6 +16,7 @@ export function DirectorView({ director }: DirectorViewProps) {
   const {
     data: items = [],
     isLoading,
+    error,
     revalidate,
   } = useCachedPromise(getDirectedItems, [director.Id, sort], {
     keepPreviousData: true,
@@ -59,10 +60,13 @@ export function DirectorView({ director }: DirectorViewProps) {
       fit={Grid.Fit.Fill}
       isLoading={isLoading}
       navigationTitle={`${director.Name} · Directed`}
-      searchBarPlaceholder={`Filter titles directed by ${director.Name}...`}
+      searchBarPlaceholder={`Filter titles directed by ${director.Name}…`}
     >
       {items.length > 0 ? (
-        <Grid.Section title={`Directed by ${director.Name}`} subtitle={`${items.length} · ${SORT_LABELS[sort]}`}>
+        <Grid.Section
+          title={`Directed by ${director.Name}`}
+          subtitle={error ? `${items.length} · Refresh failed` : `${items.length} · ${SORT_LABELS[sort]}`}
+        >
           {items.map((item) => (
             <TitleGridItem
               key={item.Id}
@@ -76,7 +80,22 @@ export function DirectorView({ director }: DirectorViewProps) {
         </Grid.Section>
       ) : null}
 
-      {!isLoading && items.length === 0 ? (
+      {error && items.length === 0 ? (
+        <Grid.EmptyView
+          icon={Icon.ExclamationMark}
+          title="Could Not Load Titles"
+          description={error.message}
+          actions={
+            <ActionPanel>
+              <Action title="Retry" icon={Icon.ArrowClockwise} onAction={revalidate} />
+              <Action title="Open Extension Preferences" icon={Icon.Gear} onAction={openExtensionPreferences} />
+              {sortSection}
+            </ActionPanel>
+          }
+        />
+      ) : null}
+
+      {!error && !isLoading && items.length === 0 ? (
         <Grid.EmptyView
           icon={Icon.FilmStrip}
           title="No Directed Titles Found"

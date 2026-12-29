@@ -12,6 +12,23 @@ function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, "");
 }
 
+function validateBaseUrl(baseUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error(
+      "Invalid Jellyfin Server URL. Enter a full http:// or https:// URL in Raycast Extension Preferences."
+    );
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Invalid Jellyfin Server URL. Use an http:// or https:// URL in Raycast Extension Preferences.");
+  }
+
+  return baseUrl;
+}
+
 export function getJellyfinConfig(): JellyfinConfig {
   let prefs: RawPreferences = {};
   try {
@@ -32,7 +49,7 @@ export function getJellyfinConfig(): JellyfinConfig {
   }
 
   return {
-    baseUrl,
+    baseUrl: validateBaseUrl(baseUrl),
     userId,
     apiKey,
     defaultAction,

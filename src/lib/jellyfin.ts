@@ -32,6 +32,18 @@ function authHeaders(config: JellyfinConfig): Record<string, string> {
   };
 }
 
+async function formatHttpError(response: Response): Promise<string> {
+  if (response.status === 401 || response.status === 403) {
+    return `Jellyfin authentication failed (${response.status}). Check your Jellyfin Access Token and User ID in Extension Preferences.`;
+  }
+
+  const rawText = (await response.text().catch(() => "")).trim();
+  const contentType = response.headers.get("content-type") || "";
+  const isHtml = contentType.includes("text/html") || /^<!doctype html|^<html/i.test(rawText);
+  const detail = !rawText || isHtml ? response.statusText : rawText.replace(/\s+/g, " ").slice(0, 200);
+  return `Jellyfin API error (${response.status}): ${detail || "Request failed"}`;
+}
+
 async function jellyfinFetch<T>(
   path: string,
   options: { method?: "GET" | "POST" | "DELETE"; params?: Record<string, string | number | boolean | undefined> } = {},
@@ -54,8 +66,7 @@ async function jellyfinFetch<T>(
   });
 
   if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
-    throw new Error(`Jellyfin API error (${response.status}): ${errorText || response.statusText}`);
+    throw new Error(await formatHttpError(response));
   }
 
   if (response.status === 204) {

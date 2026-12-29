@@ -69,7 +69,7 @@ export function decadeToYears(decade: DecadeFilter, availableYears?: number[]): 
   if (decade === "pre-1980") {
     if (availableYears && availableYears.length > 0) {
       const matching = availableYears.filter((y) => y < 1980);
-      return matching.length > 0 ? matching : undefined;
+      return matching.length > 0 ? matching : [1979];
     }
     const years: number[] = [];
     for (let y = 1920; y < 1980; y++) years.push(y);

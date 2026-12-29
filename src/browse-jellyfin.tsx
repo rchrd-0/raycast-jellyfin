@@ -201,27 +201,32 @@ export default function BrowseJellyfinCommand() {
     revalidate: revalidateLibraries,
   } = useCachedPromise(getLibraries, [], { keepPreviousData: true });
 
-  const isCollectionsView = selectedView === VIEW_COLLECTIONS;
-  const isDirectorsView = selectedView === VIEW_DIRECTORS;
-  const isAllLibrariesView = selectedView === VIEW_ALL_LIBRARIES;
-  const isLibraryView = !isAllLibrariesView && !isCollectionsView && !isDirectorsView;
+  const isSelectedSpecialView =
+    selectedView === VIEW_ALL_LIBRARIES || selectedView === VIEW_COLLECTIONS || selectedView === VIEW_DIRECTORS;
   const selectedLibrary = libraries.find((lib) => lib.Id === selectedView);
+  const activeView =
+    !isSelectedSpecialView && libraries.length > 0 && !selectedLibrary ? VIEW_ALL_LIBRARIES : selectedView;
+
+  const isCollectionsView = activeView === VIEW_COLLECTIONS;
+  const isDirectorsView = activeView === VIEW_DIRECTORS;
+  const isAllLibrariesView = activeView === VIEW_ALL_LIBRARIES;
+  const isLibraryView = !isAllLibrariesView && !isCollectionsView && !isDirectorsView;
 
   const currentFilters: LibraryFilters = isLibraryView
-    ? (filtersByLibrary[selectedView] ?? DEFAULT_LIBRARY_FILTERS)
+    ? (filtersByLibrary[activeView] ?? DEFAULT_LIBRARY_FILTERS)
     : DEFAULT_LIBRARY_FILTERS;
 
   const setCurrentFilters = (next: LibraryFilters) => {
     if (!isLibraryView) return;
     setFiltersByLibrary({
       ...filtersByLibrary,
-      [selectedView]: next,
+      [activeView]: next,
     });
   };
 
   const { data: filterOptions, isLoading: isLoadingFilterOptions } = useCachedPromise(
     getLibraryFilterOptions,
-    [selectedView],
+    [activeView],
     {
       execute: isLibraryView && !isSearching,
     }
@@ -244,7 +249,7 @@ export default function BrowseJellyfinCommand() {
     (viewId: string, sortOption: LibrarySortOption, _filtersKey: string, years?: number[]) =>
       ({ cursor = [] }: { cursor?: string[] }) =>
         fetchBrowsePage(viewId, sortOption, currentFilters, years, cursor),
-    [selectedView, effectiveSort, filtersKey, currentFilters.decade ? availableYears : undefined],
+    [activeView, effectiveSort, filtersKey, currentFilters.decade ? availableYears : undefined],
     { execute: !isSearching && !isAllLibrariesView && !waitingForDecadeYears }
   );
   const libraryItems = pages.flatMap((page: JellyfinItemsResponse) => page.Items);
@@ -296,7 +301,7 @@ export default function BrowseJellyfinCommand() {
   async function surpriseMe() {
     const toast = await showToast({ style: Toast.Style.Animated, title: "Picking a movie…" });
     try {
-      const movie = await pickRandomMovie(selectedView, currentFilters, availableYears);
+      const movie = await pickRandomMovie(activeView, currentFilters, availableYears);
       if (!movie) {
         toast.style = Toast.Style.Failure;
         toast.title = "No matching movies";
@@ -306,7 +311,7 @@ export default function BrowseJellyfinCommand() {
       push(
         <RandomMovieDetailView
           initialMovie={movie}
-          libraryId={selectedView}
+          libraryId={activeView}
           filters={currentFilters}
           availableYears={availableYears}
           onMutate={revalidateItems}
@@ -345,6 +350,12 @@ export default function BrowseJellyfinCommand() {
     />
   ) : undefined;
 
+  const canSurpriseMe =
+    isLibraryView &&
+    Boolean(selectedLibrary) &&
+    (!selectedLibrary?.CollectionType || selectedLibrary.CollectionType === "movies") &&
+    !currentFilters.seriesStatus;
+
   const browseActions = (
     <>
       <ActionPanel.Section title="Browse">
@@ -352,9 +363,7 @@ export default function BrowseJellyfinCommand() {
         {pagination?.hasMore && libraryItems.length < total && !isLoadingItems ? (
           <Action title="Load More" icon={Icon.Plus} onAction={pagination.onLoadMore} />
         ) : null}
-        {isLibraryView && selectedLibrary?.CollectionType !== "tvshows" && !currentFilters.seriesStatus ? (
-          <Action title="Surprise Me" icon={Icon.Shuffle} onAction={surpriseMe} />
-        ) : null}
+        {canSurpriseMe ? <Action title="Surprise Me" icon={Icon.Shuffle} onAction={surpriseMe} /> : null}
       </ActionPanel.Section>
       {filterSection}
     </>
@@ -374,11 +383,7 @@ export default function BrowseJellyfinCommand() {
       searchBarPlaceholder="Search all of Jellyfin…"
       onSearchTextChange={setSearchText}
       searchBarAccessory={
-        <Grid.Dropdown
-          tooltip="Select Library or View"
-          value={selectedView}
-          onChange={(value) => setSelectedView(value)}
-        >
+        <Grid.Dropdown tooltip="Select Library or View" value={activeView} onChange={(value) => setSelectedView(value)}>
           <Grid.Dropdown.Section title="Overview">
             <Grid.Dropdown.Item title="All Libraries" value={VIEW_ALL_LIBRARIES} icon={Icon.AppWindowGrid2x2} />
             <Grid.Dropdown.Item title="Collections" value={VIEW_COLLECTIONS} icon={Icon.Folder} />
